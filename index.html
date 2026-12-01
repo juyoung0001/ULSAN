@@ -224,8 +224,10 @@ body.headmin .head h1{font-size:15px}
 #favBar{display:flex;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid var(--line);background:var(--surface);overflow-x:auto}
 #favBar .btn{font-size:12px;padding:6px 9px}
 #favStatus{font-size:11.5px;color:var(--muted);white-space:nowrap}
-.fav-star{display:grid;place-items:center;width:25px;height:25px;border-radius:50%;background:#fff4c2;border:2px solid #e0a400;color:#d18a00;font:700 19px/1 Arial,sans-serif;text-shadow:0 1px 1px #fff;box-shadow:0 1px 5px rgba(0,0,0,.5);cursor:pointer}
-.leaflet-div-icon:has(.fav-star){background:transparent;border:0}
+.fav-marker{display:inline-flex;align-items:center;gap:5px;max-width:280px;cursor:pointer;white-space:nowrap}
+.fav-star{flex:0 0 25px;display:grid;place-items:center;width:25px;height:25px;border-radius:50%;background:#fff4c2;border:2px solid #e0a400;color:#d18a00;font:700 19px/1 Arial,sans-serif;text-shadow:0 1px 1px #fff;box-shadow:0 1px 5px rgba(0,0,0,.5);box-sizing:border-box}
+.fav-name{display:block;max-width:245px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:4px 7px;border:1px solid #d9a000;border-radius:5px;background:rgba(255,255,255,.96);color:#202020;font:700 12px/1.25 var(--ui);box-shadow:0 1px 4px rgba(0,0,0,.45)}
+.leaflet-div-icon:has(.fav-marker){background:transparent;border:0}
 .fav-pop{font:13px/1.45 var(--ui);color:#14213d;min-width:150px;max-width:230px;overflow-wrap:anywhere}
 .fav-pop b{font-size:14px}
 .fav-pop .fm{margin-top:3px;color:#555;font-size:12px}
@@ -2835,7 +2837,7 @@ async function favDraw(){
     const pt=favCoord(f);if(!pt){missing++;return;}converted++;favPoints.push(pt);
     const name=favEsc(f.display1||f.name||'이름 없는 장소'),addr=favEsc(f.display2||''),memo=favEsc(f.memo||'');
     const pop=`<div class="fav-pop"><b>⭐ ${name}</b>${addr?`<div class="fm">${addr}</div>`:''}${memo?`<div class="fn">메모: ${memo}</div>`:''}</div>`;
-    MP.label(favLayer,pt,'<div class="fav-star" title="'+name+'">★</div>',{pop});
+    MP.label(favLayer,pt,'<div class="fav-marker" title="'+name+'"><span class="fav-star">★</span><span class="fav-name">'+name+'</span></div>',{pop});
   });
   favStatus(`표시 ${converted.toLocaleString()}개`+(missing?` · 좌표 변환 실패 ${missing.toLocaleString()}개`:''));
 }
