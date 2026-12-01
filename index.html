@@ -167,6 +167,7 @@ body.headmin .head h1{font-size:15px}
 .unit input{padding-right:34px !important}
 .unit::after{content:attr(data-unit);position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:12px;color:var(--muted);pointer-events:none}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.renrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}.renrow>.lb{width:56px;flex:none}.renrow>.seg{flex:1 1 150px;min-width:150px}.renrow>.unit{flex:0 0 84px}.renrow .seg button{padding-left:4px;padding-right:4px}
 .seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .seg button{flex:1;border:0;background:transparent;color:var(--ink);padding:7px 8px;font-size:12.5px;cursor:pointer;white-space:nowrap}
 .seg button + button{border-left:1px solid var(--line)}
@@ -258,6 +259,8 @@ body.headmin .head h1{font-size:15px}
 .kpop .kx{position:absolute;top:2px;right:4px;border:0;background:transparent;font-size:18px;color:#666;padding:2px 6px}
 .kpop::after{content:'';position:absolute;left:50%;bottom:-8px;margin-left:-8px;border:8px solid transparent;border-bottom:0;border-top-color:#fff}
 #mapPick[hidden]{display:none}
+.ldg th,.ldg td{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:top;white-space:pre-line}
+.ldg td:first-child{color:var(--muted,#888);white-space:nowrap}
 .tpop button{display:block;width:100%;margin-top:6px;padding:8px 10px;border:0;border-radius:8px;background:#e8833a;color:#14213d;font-weight:700;font-size:14px}
 .tpop button.b2{background:#e6ecf2}
 #mapOv #gpsbar{margin:6px;border-radius:12px}
@@ -418,6 +421,10 @@ body.split .ledger{left:auto;width:var(--pw);border-left:2px solid var(--accent)
       <button class="btn" id="delLine2" type="button">선로 삭제</button>
       <button class="btn" id="backup" type="button">백업</button>
       <button class="btn" id="zipBtn" type="button" hidden>사진 ZIP</button>
+      <button class="btn" id="xlInBtn" type="button" title="선로 기별 엑셀로 철탑 정보 고치기">📥 엑셀로 고치기</button>
+      <button class="btn" id="xlUndoBtn" type="button" title="마지막 엑셀 적용 전으로 되돌리기" hidden>↩ 엑셀 되돌리기</button>
+      <button class="btn" id="faultBtn" type="button" title="계전기 고장점 표정 거리로 고장 지점 표시">⚡ 고장점</button>
+      <button class="btn" id="bulkBtn" type="button" title="파일 이름(철탑 번호+항목)으로 선로 전체 사진을 한번에">📷 사진 넣기</button>
       <button class="btn" id="xlsBtn" type="button" title="전체 선로 기별을 엑셀로">📊 엑셀</button>
       <button class="btn" id="tWire" type="button" aria-pressed="true">전선</button>
       <button class="btn" id="tTag" type="button" aria-pressed="true">번호</button>
@@ -501,7 +508,7 @@ const CLIENT='c'+Math.random().toString(36).slice(2,10);
 const CACHE='tower3d-open-cache';
 const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
-const sb=(window.supabase&&SUPABASE_URL&&SUPABASE_KEY)?window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'tower3d-auth'}}):null;
+const sb=window.supabase?window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'tower3d-auth'}}):null;
 /* ---------- v21: 회원 (아이디+비밀번호 · 관리자 승인 후 수정 · 비회원은 보기만) ---------- */
 const ID_DOMAIN='tower3d.kps', T_MEM='tower3d_members';
 const RO_MSG='보기 전용이에요 · 🔑 로그인(관리자 승인된 회원)하면 고칠 수 있어요';
@@ -593,6 +600,11 @@ function revertLocal(){
   lines=lines.filter(l=>serverHash[l.id]).map(l=>{const d=normalize(JSON.parse(serverHash[l.id]));d.id=l.id;return d;});
   if(!lines.find(l=>l.id===curId))curId=lines[0].id;
 }
+let FLUSH_FAIL=[];
+function scrub(o){if(!o||typeof o!=='object')return;for(const k in o){const v=o[k];if(typeof v==='string'){const c=v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'');if(c!==v)o[k]=c;}else if(v&&typeof v==='object')scrub(v);}
+  // 키 이름에 든 것도
+  for(const k of Object.keys(o)){const c=k.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'');if(c!==k){o[c]=o[k];delete o[k];}}}   // v21.67: 마지막 올리기에서 실패한 선로 id
+const canon=o=>JSON.stringify(o,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.keys(v).sort().reduce((a,x)=>(a[x]=v[x],a),{}):v);   // 키 순서 무시 비교 (서버 jsonb는 키 순서를 바꿈)
 let DB=null, AS=null, DL=true, serverHash={}, serverStamp={}, flushT=null, flushing=false, again=false, cloudReady=false, pulling=false;
 let photos=[], photoStamp='';   // 기별사진: {id,towerId,lineId,slot,path,name,at}
 const urlCache={};
@@ -611,15 +623,19 @@ async function flush(){
   if(flushing){again=true;return;}
   flushing=true; clearTimeout(flushT); flushT=null;
   try{
-    const now={}; lines.forEach(l=>now[l.id]=JSON.stringify(l));
+    // v21.70: 엑셀(.xls)에서 온 글자 속 보이지 않는 제어문자(\u0000 등)는 서버가 거절(22P05) → 지우고 올림
+    const now={}; lines.forEach(l=>{let j=JSON.stringify(l);if(/\\u00(0[0-8bcef]|1[0-9a-f])/i.test(j)){scrub(l);j=JSON.stringify(l);}now[l.id]=j;});
     const up=lines.filter(l=>now[l.id]!==serverHash[l.id]).map(l=>({id:l.id,data:JSON.parse(now[l.id]),updated_by:CLIENT}));
     const gone=Object.keys(serverHash).filter(id=>!(id in now));
-    if(up.length){
-      const {data,error}=await sb.from(T_LINES).upsert(up).select('id,updated_at');
-      if(error) throw error;
-      up.forEach(r=>{serverHash[r.id]=now[r.id];});
-      (data||[]).forEach(r=>{serverStamp[r.id]=r.updated_at;});
+    // v21.67: 선로를 하나씩 올림 (여러 선로를 한 번에 올리면 크기가 커서 서버가 거절할 수 있음) · 실패한 선로는 다음에 다시
+    let firstErr=null;FLUSH_FAIL=[];
+    for(const r of up){
+      const {data,error}=await sb.from(T_LINES).upsert([r]).select('id,updated_at');
+      if(error){firstErr=firstErr||error;FLUSH_FAIL.push(r.id);console.error('upload',r.id,error);if(/fetch|network|Load failed|timeout/i.test(String(error.message||error)))break;continue;}
+      serverHash[r.id]=now[r.id];
+      (data||[]).forEach(x=>{serverStamp[x.id]=x.updated_at;});
     }
+    if(firstErr) throw firstErr;
     if(gone.length){
       const {error}=await sb.from(T_LINES).delete().in('id',gone);
       if(error) throw error;
@@ -627,7 +643,7 @@ async function flush(){
     }
     writeCache(); syncState('ok','저장됨 · 공유 중');
   }catch(e){
-    console.error(e); syncState('err',navigator.onLine===false||/fetch|network|Load failed|timeout/i.test(String(e&&e.message||e))?'📵 연결 안 됨 · 휴대폰에 저장됨 (연결되면 자동으로 올림)':'저장 실패 · 다시 시도 중'); clearTimeout(flushT); flushT=setTimeout(flush,10000);
+    console.error(e); syncState('err',navigator.onLine===false||/fetch|network|Load failed|timeout/i.test(String(e&&e.message||e))?'📵 연결 안 됨 · 휴대폰에 저장됨 (연결되면 자동으로 올림)':'저장 실패 · 다시 시도 중 ('+String((e&&(e.code||e.message))||'').slice(0,40)+')'); clearTimeout(flushT); flushT=setTimeout(flush,10000);
   }finally{
     flushing=false; if(again){again=false;flush();}
   }
@@ -676,8 +692,16 @@ async function pull(){
   finally{pulling=false;}
 }
 async function pullPhotos(force){
-  const {data,error}=await sb.from(T_PHOTOS).select('id,data,updated_at').order('id').range(0,9999);
-  if(error) throw error;
+  // v21.42: 서버는 한 번에 1000장까지만 줌 → 1000장씩 나눠서 끝까지 받음 (1000장 넘으면 새 사진이 안 보이고 중복 첨부되던 문제)
+  // v21.63: 10초마다 사진 목록 전체를 받던 것 → 개수·마지막 수정 시각만 먼저 보고, 바뀌었을 때만 전체를 받음 (버퍼링 줄임)
+  if(!force&&photoStamp){const {data:top,count,error:e0}=await sb.from(T_PHOTOS).select('updated_at',{count:'exact'}).order('updated_at',{ascending:false}).limit(1);
+    if(!e0&&(count+'|'+((top&&top[0]&&top[0].updated_at)||''))===photoStamp) return;}
+  const data=[];
+  for(let from=0;from<200000;from+=1000){
+    const {data:part,error}=await sb.from(T_PHOTOS).select('id,data,updated_at').order('id').range(from,from+999);
+    if(error) throw error;
+    data.push(...part); if(part.length<1000) break;
+  }
   const stamp=data.length+'|'+data.reduce((a,r)=>a>r.updated_at?a:r.updated_at,'');
   if(!force&&stamp===photoStamp) return;
   photoStamp=stamp;
@@ -751,22 +775,23 @@ function fitting(a,b,kind,H){
   }
 }
 // 회선 번호: 선로 진행 방향 왼쪽(s=+1)·오른쪽(s=-1) 중 #1 쪽은 선로 정보의 '#1 측' 설정을 따름
+const renOf=(d,i,sd)=>+d['ren'+i+sd]||+d['ren'+i]||0;   // v21.63: 전원·부하 따로 (예전 ren1·ren2 도 읽음)
 const noOf=(l,s)=>(s===(l.side1==='right'?-1:1))?'1':'2';
 function hangIns(l,t,W,seg,steel,s,x,hy,hang,ins,key,att){
-  const H=t.H, kv=l.kv, no=noOf(l,s), kS=arrN(t.d['arr'+no+'S']), kL=arrN(t.d['arr'+no+'L']);
+  const H=t.H, kv=l.kv, no=noOf(l,s), kS=arrN(t.d['arr'+no+'S']), kL=arrN(t.d['arr'+no+'L']), rn=renOf(t.d,no,'S'), rnL=renOf(t.d,no,'L');   // v21.61: ren1·ren2 = 1련/2련 (없으면 전압 기본)
   if(t.tension){
     const bk=[x,hy-.8,-ins], fw=[x,hy-.8,ins], mid=[x,hy-ins*.55,0];
     seg(bk,mid,steel); seg(mid,fw,steel);
-    const off=kv>=300?Math.max(.3,H*.006):0;   // 345kV 이상은 내장 2련
-    [[bk,kS],[fw,kL]].forEach(([e,kind])=>{
+    const o2=Math.max(.3,H*.006);   // 345kV 이상은 내장 2련 (철탑·전원/부하마다 고를 수 있음)
+    [[bk,kS,rn],[fw,kL,rnL]].forEach(([e,kind,r])=>{const off=(r?r>=2:kv>=300)?o2:0;
       (off?[-off,off]:[0]).forEach(o=>EXTRA.discs.push([W([hang[0]+o,hang[1],hang[2]]),W([e[0]+o,e[1],e[2]]),H]));
       fitting(W(hang),W(e),kind,H);
     });
     att[key]={back:W(bk),fwd:W(fw)};
   }else{
     const at=[x,hy-ins,0];
-    if(kv>=700){const sv=Math.max(1.2,H*.03);EXTRA.discs.push([W([x-sv,hang[1],0]),W(at),H]);EXTRA.discs.push([W([x+sv,hang[1],0]),W(at),H]);}   // 765kV V련
-    else if(kv>=300){const o=Math.max(.3,H*.006);EXTRA.discs.push([W([x,hang[1],-o]),W([x,at[1],-o]),H]);EXTRA.discs.push([W([x,hang[1],o]),W([x,at[1],o]),H]);seg([x,at[1],-o],[x,at[1],o],steel);}   // 345kV 현수 2련
+    if(kv>=700&&rn!==1){const sv=Math.max(1.2,H*.03);EXTRA.discs.push([W([x-sv,hang[1],0]),W(at),H]);EXTRA.discs.push([W([x+sv,hang[1],0]),W(at),H]);}   // 765kV V련
+    else if(rn?rn>=2:kv>=300){const o=Math.max(.3,H*.006);EXTRA.discs.push([W([x,hang[1],-o]),W([x,at[1],-o]),H]);EXTRA.discs.push([W([x,hang[1],o]),W([x,at[1],o]),H]);seg([x,at[1],-o],[x,at[1],o],steel);}   // 345kV 현수 2련
     else EXTRA.discs.push([W(hang),W(at),H]);
     fitting(W(hang),W(at),kS||kL,H);
     att[key]={back:W(at),fwd:W(at)};
@@ -991,7 +1016,7 @@ const CROSS=[{k:'road',name:'도로횡단',cls:'road',c:'var(--road)'},{k:'river
    · 지형 높이는 표고 타일(약 15~30m 간격)에서 읽음 · 위성 사진은 지형 위에 입힘 · 받아 온 자료는 선로별로 기억 */
 const REAL={};   // lineId → {key, dem, sat, st}
 // v20.5: 브이월드(국토부) 항공사진 — 우리나라는 이음매 없이 선명함. 안 되면 Esri로 자동 전환
-const VWORLD_KEY='';   // ← 선택: 브이월드(국토부) 인증키 — 없으면 Esri 위성사진으로 나와요
+const VWORLD_KEY='';   // 브이월드 인증키 (없으면 Esri 위성사진)
 const SAT_SRC=()=>[
   ...(VWORLD_KEY?[{name:'브이월드 항공사진',vw:true,zMax:19,url:(z,x,y)=>`https://api.vworld.kr/req/wmts/1.0.0/${VWORLD_KEY}/Satellite/${z}/${y}/${x}.jpeg`}]:[]),
   {name:'Esri 위성',zMax:18,url:(z,x,y)=>`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`}];
@@ -1084,7 +1109,7 @@ async function realLoad(lineId,key,bb){
   let got=false;
   try{setSat(await satTiles(bb,1024,17),true);got=true;}catch(e){}
   await demP; refresh();          // 흐린 사진(또는 지형만)이라도 먼저 화면에
-  try{const old=R.sat;setSat(await satTiles(bb,4096,17),false);got=true;refresh();if(old&&old.tex&&REAL[lineId]===R)old.tex.dispose();}catch(e){if(R.sat&&R.sat.lo){R.sat.lo=false;refresh();}}
+  try{const old=R.sat;setSat(await satTiles(bb,LOWMEM?3072:4096,17),false);got=true;refresh();if(old&&old.tex&&REAL[lineId]===R)old.tex.dispose();}catch(e){if(R.sat&&R.sat.lo){R.sat.lo=false;refresh();}}
   if(!got){R.sat='fail';R.failAt=Date.now();refresh();}
 }
 function demAt(R,lat,lng){
@@ -1128,6 +1153,7 @@ function satPatch(t){
 /* v20.7: 가까이 갈수록 선명하게 — 화면 가운데(보는 곳) 둘레만 고해상도 항공사진을 받아 지형 위에 덮음
    · 가까울수록 좁고 선명하게(최대 약 0.3m급), 멀어지면 걷어냄 · 지형 격자 높이를 그대로 따라 그려서 땅에 딱 붙음 */
 const CP={busy:false,cx:0,cz:0,r:0,key:'',fine:false};
+const LOWMEM=(navigator.deviceMemory||4)<=4||/Android|iPhone|iPad/i.test(navigator.userAgent);   // v21.77: 휴대폰은 선명한 사진 크기를 줄여 메모리 아낌
 function terrH(x,z){
   const R=G&&G.terr; if(!R)return G.elev(x,z);
   const fx=(x+R.W/2)/R.W*R.nx, fz=(z+R.D/2)/R.D*R.nz;
@@ -1138,8 +1164,10 @@ function terrH(x,z){
 function camPatchDrop(){const o=world&&world.userData.camPatch;if(o){world.remove(o);o.geometry.dispose();if(o.material.map)o.material.map.dispose();o.material.dispose();world.userData.camPatch=null;}CP.r=0;}
 function camPatchTick(){
   if(!world||!G||!G.toLL||!surfSat()||CP.busy||document.hidden)return;
+  // v21.77: 손가락으로 확대·이동하는 동안엔 사진을 새로 받지 않음 (멈춘 뒤 0.7초) — 확대할 때 앱이 멈추던 원인
+  if(performance.now()-busyT<700)return;
   const d=camera.position.distanceTo(controls.target);
-  if(d>9000){if(world.userData.camPatch)camPatchDrop();return;}   // v21.7: 멀리서도 선명한 사진 조각
+  if(d>(ALL?5000:9000)){if(world.userData.camPatch)camPatchDrop();return;}   // v21.7: 멀리서도 선명한 사진 조각
   const r=Math.min(3200,Math.max(250,d*1.3)), cx=controls.target.x, cz=controls.target.z;
   const have=world.userData.camPatch;
   if(have&&CP.fine&&Math.hypot(cx-CP.cx,cz-CP.cz)<CP.r*.3&&r>CP.r*.65&&r<CP.r*1.5)return;
@@ -1161,7 +1189,7 @@ function camPatchTick(){
   CP.busy=true; CP.fine=false;
   // 1단계: 조각 수가 적은 흐린 사진을 먼저 빨리 → 2단계: 선명한 사진으로 바꿈
   satTiles(bb,1024,19).then(mk).catch(()=>{})
-    .then(()=>satTiles(bb,r>1500?3072:2048,19)).then(S=>{mk(S);CP.fine=true;}).catch(()=>{})
+    .then(()=>satTiles(bb,LOWMEM?(r>1500?2048:1536):(r>1500?3072:2048),19)).then(S=>{mk(S);CP.fine=true;}).catch(()=>{})
     .finally(()=>{CP.busy=false;});
 }
 setInterval(camPatchTick,300);
@@ -1361,6 +1389,7 @@ function buildAll(){
       const a=tw[i], b=tw[i+1], k=[idOf(a),idOf(b)].sort().join('|');
       if(drawn.has(k)){const cs=drawn.get(k);if(!cs.list.includes(lc))cs.list.push(lc);continue;}
       drawn.set(k,{a,b,list:[lc]});
+      if(a.d&&a.d.ug)continue;   // v21.74: 지중 구간은 전선 안 그림
       Object.keys(a.attach||{}).filter(q=>b.attach&&b.attach[q]).map(q=>[q,q]).concat(a.attach&&b.attach?gwPairs(a,b):[]).forEach(([q,qb])=>{
         const A=a.attach[q].fwd, Q=b.attach[qb].back, isG=a.attach[q].gw, arr=isG?gwA:ph;
         const sp=Math.hypot(Q[0]-A[0],Q[2]-A[2]), sag=sp*sp*.000075*(isG?.8:1); let pv=null;
@@ -1379,7 +1408,7 @@ function buildAll(){
   {const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(ring,3));g.setAttribute('color',new T.Float32BufferAttribute(ringC,3));world.add(new T.LineSegments(g,new T.LineBasicMaterial({vertexColors:true})));}
   {const mk=(arr,color)=>{const gg=new T.BufferGeometry();gg.setAttribute('position',new T.Float32BufferAttribute(arr,3));return new T.LineSegments(gg,new T.LineBasicMaterial({color}));};
    const wires=new T.Group();wires.add(mk(ph,wireC));if(gwA.length)wires.add(mk(gwA,steel));wires.visible=showWires;world.add(wires);world.userData.wires=wires;}
-  scene.add(world); try{lot3Redraw();}catch(e){}
+  scene.add(world); try{lot3Redraw();}catch(e){} try{faultRedraw();}catch(e){}
   towers=all; pathInfo=null; strobes=[];
   // 번호표: 선로 색 + 번호, 누르면 그 선로로 들어감
   towers.forEach(t=>{
@@ -1600,12 +1629,13 @@ function build(){
   });
 
   // 전선
-  const ph=[],gw=[],op=[];
+  const ph=[],gw=[],op=[],ugSeg=[];
   spans=[];
   for(let i=0;i<n-1;i++){
     let midY=0,cnt=0;
     // v17: 회선 수가 다른 철탑 사이(2회선↔4회선)는 양쪽에 다 있는 회선만 이음
-    Object.keys(towers[i].attach).filter(k=>towers[i+1].attach[k]).map(k=>[k,k]).concat(gwPairs(towers[i],towers[i+1])).forEach(([key,kb])=>{
+    if(l.towers[i].ug){ugSeg.push(towers[i].x,towers[i].y+.6,towers[i].z,towers[i+1].x,towers[i+1].y+.6,towers[i+1].z);}   // v21.74: 지중(케이블) 구간 — 전선 대신 땅에 점선
+    else Object.keys(towers[i].attach).filter(k=>towers[i+1].attach[k]).map(k=>[k,k]).concat(gwPairs(towers[i],towers[i+1])).forEach(([key,kb])=>{
       const A=towers[i].attach[key].fwd, Q=towers[i+1].attach[kb].back, isG=towers[i].attach[key].gw;
       const span=Math.hypot(Q[0]-A[0],Q[2]-A[2]), sag=span*span*.000075*(isG?.8:1), arr=isG?(wireOfKey(l,key)==='OPGW'?op:gw):ph;
       const at=u=>[A[0]+(Q[0]-A[0])*u,A[1]+(Q[1]-A[1])*u-sag*4*u*(1-u),A[2]+(Q[2]-A[2])*u];
@@ -1626,6 +1656,7 @@ function build(){
   }
   if(n>1){
     const mk=(arr,color)=>{const gg=new T.BufferGeometry();gg.setAttribute('position',new T.Float32BufferAttribute(arr,3));return new T.LineSegments(gg,new T.LineBasicMaterial({color}));};
+    if(ugSeg.length){const ug=new T.LineSegments(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(ugSeg,3)),new T.LineDashedMaterial({color:0xd97706,dashSize:8,gapSize:6}));ug.computeLineDistances();world.add(ug);}
     const wires=new T.Group(); wires.add(mk(ph,wireC)); if(gw.length)wires.add(mk(gw,steel)); if(op.length)wires.add(mk(op,OPGW_C)); wires.visible=showWires; world.add(wires); world.userData.wires=wires;
     // 항공장애표시구: 가공지선에 주황·백색 번갈아 설치
     const ballGrp=new T.Group(); ballGrp.visible=pickKey==='ball'; world.add(ballGrp); world.userData.balls=ballGrp;
@@ -1752,7 +1783,7 @@ function build(){
   const pl=new T.Line(new T.BufferGeometry().setFromPoints(pts),new T.LineDashedMaterial({color:new T.Color(cssVar('--accent')),dashSize:20,gapSize:12}));
   pl.computeLineDistances(); pl.visible=showPath; world.add(pl); world.userData.path=pl;
   pathInfo={pts,cum,dirs,towerS,total:cum[cum.length-1]||1};
-  scene.add(world); try{lot3Redraw();}catch(e){}
+  scene.add(world); try{lot3Redraw();}catch(e){} try{faultRedraw();}catch(e){}
 
   // 라벨
   towers.forEach(t=>{
@@ -1809,6 +1840,17 @@ function numNear(l,d){const ts=l.towers,i=ts.indexOf(d);for(let j=i-1;j>=0;j--){
 function nextAfterLast(l){const num=l.towers.filter(d=>!isCT(d.label)),last=num[num.length-1];const n=last?parseInt(baseNo(last.label),10):NaN;return isNaN(n)?String(num.length+1):String(n+1);}
 
 /* ---------- UI ---------- */
+// v21.45: 설비 대장(엑셀)에서 가져온 값 — 회선별 표
+function ledgerHTML(d){
+  const tb=(L,title)=>{if(!L||!L.rows||!L.rows.length) return '';
+  const keys=[];L.rows.forEach(o=>Object.keys(o).forEach(k=>{if(!keys.includes(k))keys.push(k);}));
+  const nm=k=>k.replace('|',' ');
+  const head=L.rows.map((o,i)=>`<th>${esc(o['회선']||('#'+(i+1)))}</th>`).join('');
+  const body=keys.filter(k=>k!=='회선').map(k=>`<tr><td>${esc(nm(k))}</td>${L.rows.map(o=>`<td>${esc(o[k]||'')}</td>`).join('')}</tr>`).join('');
+  return `<details class="field ldg"><summary class="lb">${title} (엑셀${L.sheet?' · '+esc(L.sheet):''})</summary>
+    <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:6px"><tr><th></th>${head}</tr>${body}</table></div></details>`;};
+  return tb(d.ledger,'📋 설비 대장')+tb(d.insul,'🔩 애자 제작사·연월');   // v21.48
+}
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const lineSel=document.getElementById('lineSel'), chipsEl=document.getElementById('chips'), card=document.getElementById('card');
 const LAMP_MAKERS=['신성','한국항공','서광','스마트IT'];   // v16: 항공장애등 제조사 (여러 개 고를 수 있음)
@@ -1974,7 +2016,14 @@ function renderCard(){
         <div class="field"><label for="fH">철탑 높이</label><div class="unit" data-unit="m"><input id="fH" type="number" inputmode="decimal" min="10" max="250" step="0.1" placeholder="${t.autoH}" value="${t.d.h>0?t.d.h:''}"></div></div>
       </div>
       <div class="field"><label for="fForm">철탑 형</label><div class="unit" data-unit="형"><input id="fForm" type="text" placeholder="예: A, B, SA, D" value="${esc(stripForm(t.d.form))}"></div></div>
+      <div class="field"><span class="lb">애자련 · 회선별 ${t.tension?'전원/부하':'현수'} · 련 수 · 련당 애자 개수</span>
+        ${[1,2].map(i=>(t.tension?['S','L']:['S']).map(sd=>`<div class="renrow"><span class="lb">#${i} ${t.tension?(sd==='S'?'전원':'부하'):'현수'}</span>${segHTML('data-ren'+i+sd,l.kv>=700?[0,1,2,3]:[0,1,2],renOf(t.d,i,sd),v=>v===0?'-':v+'련')}<div class="unit" data-unit="개"><input data-insq="${i}${sd}" type="number" inputmode="numeric" min="0" max="999" step="1" aria-label="#${i} 련당 애자 개수" value="${t.d['insQ'+i+sd]>0?t.d['insQ'+i+sd]:''}"></div></div>`).join('')).join('')}
+        ${[1,2].some(i=>t.d['insT'+i]||t.d['insD'+i])?`<span class="lb" style="font-size:12px">엑셀 ${[1,2].map(i=>`#${i} ${esc(t.d['insT'+i]||'')} ${esc((t.d['insD'+i]||'').replace(/^상별 \d+개 ?(\([^)]*\) )?· ?/,''))}`).join(' · ')}</span>`:''}</div>
+      ${t.tension||[1,2].some(i=>+t.d['supR'+i]>0)?`<div class="field"><span class="lb">지지애자 · 회선별 (2련 = 전원·부하, 3련 = 전원·중앙·부하) · 련당 애자 개수</span>
+        ${[1,2].map(i=>{const r=+t.d['supR'+i]||0,pos=r===1?[['C','지지']]:r===2?[['S','전원'],['L','부하']]:r>=3?[['S','전원'],['C','중앙'],['L','부하']]:[];
+          return `<div class="renrow"><span class="lb">#${i} 지지</span>${segHTML('data-supr'+i,[0,1,2,3],r,v=>v===0?'없음':v+'련')}</div>`+(pos.length?`<div style="display:grid;grid-template-columns:repeat(${pos.length},1fr);gap:6px;margin:4px 0 0 62px">${pos.map(([k,n])=>`<div><span class="lb" style="font-size:12px">${n}</span><div class="unit" data-unit="개"><input data-supq="${i}${k}" type="number" inputmode="numeric" min="0" max="999" step="1" aria-label="#${i} 지지애자 ${n} 개수" value="${t.d['supQ'+i+k]>0?t.d['supQ'+i+k]:''}"></div></div>`).join('')}</div>`:'');}).join('')}</div>`:''}
       ${next?`<div class="field"><label for="fSpan">경간 ${esc(H_(t))} → ${esc(H_(next))}</label><div class="unit" data-unit="m"><input id="fSpan" type="number" inputmode="decimal" min="30" max="3000" step="1" placeholder="${t.autoSpan}" value="${t.d.span>0?t.d.span:''}"></div>${gpsSpan(t.d,next.d)!=null?`<div class="row2" style="margin-top:6px;align-items:center"><span class="lb" style="font-size:12px">📍 찍은 위치 거리 ${gpsSpan(t.d,next.d)} m${t.d.spanSrc==='manual'?' · 직접 고친 값을 쓰는 중':' · 자동 적용됨'}</span>${t.d.spanSrc==='manual'?`<button class="ghost" type="button" id="spanGps" style="flex:none">위치값으로 되돌리기</button>`:''}</div>`:''}</div>`:''}
+      ${next?`<label class="check" style="margin-top:6px"><input type="checkbox" id="xUg" ${t.d.ug?'checked':''}>경간 ${esc(H_(t))} → ${esc(H_(next))} 지중(케이블) 구간 · 전선 대신 땅에 점선<i class="sw" style="background:#d97706"></i></label>`:''}
       <p class="err" id="tErr" hidden></p>
       <dl>
         <dt>후경간</dt><dd>${prev?Math.round(spans[t.i-1].len)+' m':'—'}</dd>
@@ -1988,7 +2037,7 @@ function renderCard(){
       <div class="field"><span class="lb">회선 수 · 이 철탑만</span>${segHTML('data-tcir',[2,4,6],cirOf(l,t.d),v=>v+'회선'+(v===l.circuits?' (기본)':''))}
         <span class="lb" style="font-size:12px">선로 기본 ${l.circuits}회선 · 다르게 고른 철탑만 바뀌어요. 기본값은 선로 정보에서 바꿔요.</span></div>
       <div class="field"><span class="lb">가공지선 · ${gwScope==='one'?'이 철탑만':gwScope==='from'?'이 철탑부터 끝까지':'선로 전체'} 바꿈</span>${segHTML('data-tgw',[1,2],gwOf(l,t.d),v=>(v===1?'1조 · 가운데':'2조 · 양쪽')+(v===l.gw?' (기본)':''))}
-        <div class="row2" style="align-items:center;margin-top:6px"><span class="lb" style="min-width:44px">적용</span>${segHTML('data-gwsc',['one','from','all'],gwScope,v=>v==='one'?'이 철탑만':v==='from'?'여기부터 끝까지':'선로 전체')}</div>
+        <div style="margin-top:6px"><span class="lb">적용 범위</span>${segHTML('data-gwsc',['one','from','all'],gwScope,v=>v==='one'?'이 철탑만':v==='from'?'여기부터 끝까지':'선로 전체')}</div>
         <span class="lb" style="font-size:12px">선로 기본 ${l.gw}조 · ${towers.filter(x=>gwOf(l,x.d)!==l.gw).length?'다르게 고른 철탑 '+towers.filter(x=>gwOf(l,x.d)!==l.gw).length+'기':'모든 철탑이 기본값'}</span></div>
       <div class="field"><span class="lb">가공지선 종류 · OPGW / GW</span>
         <div class="row2" style="align-items:center"><span class="lb" style="min-width:44px">${l.gw===1?'가운데':'#1'}</span>${segHTML('data-wt1',WT,l.gw1,v=>v)}</div>
@@ -1999,6 +2048,7 @@ function renderCard(){
       ${false&&t.i>0&&t.i<towers.length-1?`<div class="field"><span class="lb">각도주 · 선로가 꺾이는 방향과 각도</span>
         ${segHTML('data-angdir',['','L','R'],t.d.angDir||'',v=>v===''?'직선':v==='L'?'↰ 좌로':'우로 ↱')}
         ${t.d.angDir?`<div class="row2" style="margin-top:6px"><div class="unit" data-unit="도"><input id="fAngD" type="number" inputmode="numeric" min="0" max="90" step="1" value="${Math.floor((+t.d.angDeg||0)+1e-9)}" aria-label="각도 도"></div><div class="unit" data-unit="분"><input id="fAngM" type="number" inputmode="numeric" min="0" max="59" step="1" value="${Math.round(((+t.d.angDeg||0)-Math.floor((+t.d.angDeg||0)+1e-9))*60)}" aria-label="각도 분"></div></div>`:''}</div>`:''}
+      ${ledgerHTML(t.d)}
       <div class="field"><span class="lb">피뢰기 · 아킹혼·링 (회선별 · 전원측/부하측)</span>
         ${ARR_POS.map(x=>`<div class="arrrow"><span class="lb">${x.name}</span>${segHTML('data-arr-'+x.k,ARR_KINDS,arrN(t.d['arr'+x.k]),v=>v||'없음')}</div>`).join('')}</div>
       ${dmpGroups(l).map(g=>{const on=!!t.d['on_'+g.k]||dmpSum(t.d,g)>0, gwB=g.k==='dmpGW'&&t.d.gwKind==='bait', nm=g.k==='dmpGW'?(gwB?'GW 배이트':'GW 댐퍼'):g.name;
@@ -2055,7 +2105,7 @@ function renderCard(){
           <div class="unit" data-unit="" style="margin-top:6px"><input id="fLowMemo" type="text" placeholder="예: 경간 중앙 농로 위, 수목 근접" value="${esc(t.d.lowMemo||'')}" style="font-size:14px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--ink);width:100%"></div>`:''}</div>
       <div class="field"><span class="lb">🏭 변전소 철골타워 · 변전소 인출 구조물 (선로 맨 앞·맨 뒤)</span>
         <label class="check"><input type="checkbox" id="xGan" ${t.d.gantry?'checked':''}>변전소 철골타워<i class="sw" style="background:#6d7a82"></i></label>
-        ${(()=>{const ix=l.towers.indexOf(t.d),lastI=l.towers.length-1;return (ix===0?`<button class="ghost" type="button" id="chFront" style="margin-top:6px">+ 앞에 변전소 철골타워 ${chLab(l)} 추가</button>`:'')+(ix===lastI?`<button class="ghost" type="button" id="chBack" style="margin-top:6px">+ 뒤에 변전소 철골타워 ${chLab(l)} 추가</button>`:'');})()}
+        ${(()=>{const ix=l.towers.indexOf(t.d),lastI=l.towers.length-1;return (ix===0?`<button class="ghost" type="button" id="chFront" style="margin-top:6px">+ 앞에 변전소 철골타워 ${chLab(l)} 추가</button>`:'')+(ix===lastI?`<button class="ghost" type="button" id="chBack" style="margin-top:6px">+ 뒤에 변전소 철골타워 ${chLab(l)} 추가</button>`:`<button class="ghost" type="button" id="ctMid" style="margin-top:6px">+ ${esc(H_(t))} 다음에 ${chLab(l)} 끼워넣기 (지중 구간 시작·끝)</button>`);})()}
         <p class="note" style="margin:6px 0 0">체크하면 철탑 대신 철골 기둥 2개와 가로 보로 된 3D 구조물로 보여요.</p></div>
       ${next?`${SHOW_CROSS?`<div class="field"><span class="lb">경간 ${esc(H_(t))} → ${esc(H_(next))} 횡단</span>
         <div class="checks">${CROSS.map(c=>`<label class="check"><input type="checkbox" data-x="${c.k}" ${t.d[c.k]?'checked':''}>${c.name}<i class="sw" style="background:${c.c}"></i></label>`).join('')}</div></div>`:''}
@@ -2065,11 +2115,13 @@ function renderCard(){
         <button class="ghost danger" type="button" id="delTower">${confirmDel===t.d.id?'한 번 더 누르면 삭제됩니다':esc(H_(t))+' 삭제'}</button>
       </div>
       <p class="note">높이·경간을 비워 두면 기본값(회색 숫자)을 씁니다.</p>
+      <div id="sagBox" style="border-top:2px solid var(--line);margin-top:14px;padding-top:10px"></div>
       <div style="border-top:2px solid var(--line);margin-top:14px;padding-top:10px"><span class="lb" style="font-weight:700">🥾 순시</span>
       ${GP?'':`<button class="primary ledger-btn" type="button" data-gcar="1" style="background:#2f6fd6;border-color:#2f6fd6;color:#fff">🚗 차에서 내린 곳부터 순시 시작 → ${NO(esc(t.label))}</button>`+(towers[t.i+1]?`<button class="primary ledger-btn" type="button" data-gstart="1" style="background:#2e7d4f;border-color:#2e7d4f;color:#fff">🥾 ${NO(esc(t.label))}에서 순시 시작 → ${NO(esc(towers[t.i+1].label))}</button>`:'')}
       ${gpsTowerHTML(l,t)}</div>`;
   }
   const q=s=>card.querySelector(s);
+  if(t&&card.querySelector('#sagBox'))sagFill(l,t);   // v21.80: 이도측정 앱 결과
   q('.close').addEventListener('click',()=>{confirmDel=null;if(selT)selectTower(null);else card.hidden=true;});
   // 선로
   card.querySelectorAll('[data-circ]').forEach(b=>b.addEventListener('click',()=>{l.circuits=+b.dataset.circ;l.towers.forEach(d=>{if(+d.cir===l.circuits)delete d.cir;});save();build();}));
@@ -2093,6 +2145,12 @@ function renderCard(){
     if(l.towers.length>=MAX_TOWERS)return;
     const nt=newTower(chLab(l)); nt.gantry=true; if(dir<0)l.towers.unshift(nt);else l.towers.push(nt);
     save(); build(); selectTower(towers[dir<0?0:towers.length-1]);});});
+  // v21.73: 선로 중간에도 C/T(케이블 헤드) — 지중 구간 앞뒤
+  if(q('#xUg'))q('#xUg').addEventListener('change',e=>{if(e.target.checked)t.d.ug=true;else delete t.d.ug;save();build();});
+  if(q('#ctMid'))q('#ctMid').addEventListener('click',()=>{
+    if(l.towers.length>=MAX_TOWERS)return;const ix=l.towers.indexOf(t.d),sp=spans[t.i]?spans[t.i].len:400;
+    const nt=newTower(chLab(l));t.d.span=Math.round(sp/2);nt.span=Math.round(sp-sp/2);
+    l.towers.splice(ix+1,0,nt);save();build();selectTower(towers[ix+1]);});
   if(q('#addEnd')) q('#addEnd').addEventListener('click',()=>{
     if(l.towers.length>=MAX_TOWERS) return;
     const nt=newTower(nextAfterLast(l)); let k=l.towers.length; while(k>0&&isCT(l.towers[k-1].label))k--;   // v21.13: 끝 C/T 앞에 넣기
@@ -2183,6 +2241,13 @@ function renderCard(){
     if(dg<0||dg>90||mn<0||mn>59){bad('각도는 0~90도, 분은 0~59로 입력해 주세요.');return;}
     t.d.angDeg=dg+mn/60; save(); build();};
     q('#fAngD').addEventListener('change',angIn); q('#fAngM').addEventListener('change',angIn);}
+  [1,2].forEach(i=>['S','L'].forEach(sd=>card.querySelectorAll('[data-ren'+i+sd+']').forEach(b=>b.addEventListener('click',()=>{const v=+b.getAttribute('data-ren'+i+sd);if(v)t.d['ren'+i+sd]=v;else delete t.d['ren'+i+sd];delete t.d['ren'+i];save();build();renderCard();}))));   // v21.63
+  [1,2].forEach(i=>card.querySelectorAll('[data-supr'+i+']').forEach(b=>b.addEventListener('click',()=>{const v=+b.getAttribute('data-supr'+i);   // v21.64: 지지애자 련 수
+    if(v)t.d['supR'+i]=v;else{delete t.d['supR'+i];['S','C','L'].forEach(k=>delete t.d['supQ'+i+k]);}
+    if([1,2].some(k=>+t.d['supR'+k]>0)){t.d.sup=t.d.sup||{};t.d.sup.insulator=true;t.d.sup.insulator_year=true;}
+    save();renderCard();})));
+  card.querySelectorAll('[data-supq]').forEach(e=>e.addEventListener('change',()=>{const k='supQ'+e.dataset.supq,v=parseInt(e.value,10);if(v>0)t.d[k]=v;else delete t.d[k];save();}));
+  card.querySelectorAll('[data-insq]').forEach(e=>e.addEventListener('change',()=>{const k='insQ'+e.dataset.insq,v=parseInt(e.value,10);if(v>0)t.d[k]=v;else delete t.d[k];save();}));   // v21.63: 련당 애자 개수
   q('#fForm').addEventListener('change',e=>{const v=stripForm(e.target.value);t.d.form=v;e.target.value=v;save();renderHead();renderRail();renderCard();});
   const ballUpd=()=>{save();build();};
   if(q('#xBall')){
@@ -3461,10 +3526,10 @@ const SML=[["src","전원측"],["mid","중앙"],["load","부하측"]];
 const TIERS=[["u","상"],["m","중"],["d","하"]];
 const TIER_KEYS=["u","m","d"];
 const S12=TIERS.flatMap(([t,tn])=>[["1","#1"],["2","#2"]].flatMap(([no,nn])=>[["src","전원측"],["load","부하측"]].map(([sd,sn])=>[(t==="u"?"":t+"_")+(no==="2"?"2_":"")+sd,`${nn} ${tn} ${sn}`,t])));
-const SUP=[["sup_src","지지애자 #1 전원측"],["sup_load","지지애자 #1 부하측"],["sup_2_src","지지애자 #2 전원측"],["sup_2_load","지지애자 #2 부하측"]];
+const SUP=[["sup_src","지지애자 #1 전원측"],["sup_mid","지지애자 #1 중앙"],["sup_load","지지애자 #1 부하측"],["sup_2_src","지지애자 #2 전원측"],["sup_2_mid","지지애자 #2 중앙"],["sup_2_load","지지애자 #2 부하측"]];   // v21.65: 중앙(3련)
 const ITEMS=[
 {id:"top",label:"상부",sides:SL},
-{id:"view",label:"전경",sides:SL},
+{id:"view",label:"전경",sides:SL,optSides:[["s1","#1측"],["s2","#2측"]],optLabel:"옆면 전경 (#1측·#2측) 추가 (선택)"},
 {id:"base",label:"기초부지"},
 {id:"gnd",label:"매설지선",cond:"gnd"},
 {id:"fprot",label:"기초보호설비",cond:"fpOn"},
@@ -3503,6 +3568,53 @@ function progress(t){
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
 
 let toastT=null;
+/* ---------- v21.80 이도측정 앱(SagMeasure) 결과 · 서버 tower3d_sag (supabase_sag.sql) ---------- */
+const T_SAG='tower3d_sag', SAG_CACHE={};
+async function sagRows(l,force){
+  const c=SAG_CACHE[l.id]; if(c&&!force&&Date.now()-c.t<60000)return c;
+  if(!sb)return {t:0,rows:[],err:'서버에 연결되지 않았어요'};
+  try{const {data,error}=await sb.from(T_SAG).select('id,span_from,span_to,span_label,phase,sag,sag_err,span_len,ratio,air_t,weather,worker,survey,memo,measured_at,created_by').eq('line_id',l.id).order('measured_at',{ascending:false}).limit(1000);
+    if(error)throw error; return SAG_CACHE[l.id]={t:Date.now(),rows:data||[]};}
+  catch(e){const m=(e&&e.message)||String(e);
+    return {t:0,rows:[],err:/tower3d_sag|PGRST205|42P01|does not exist/i.test(m+(e&&e.code||''))?'서버에 이도 표가 아직 없어요 · 관리자가 Supabase SQL Editor에서 supabase_sag.sql을 한 번 실행해 주세요':/fetch|network|Load failed/i.test(m)?'인터넷이 안 돼서 이도 기록을 못 불러왔어요':'이도 기록 오류: '+m};}
+}
+function sagSpanHTML(a,b,rows){
+  const A=String(a.label),B=String(b.label);
+  const rs=rows.filter(r=>(String(r.span_from)===A&&String(r.span_to)===B)||(String(r.span_from)===B&&String(r.span_to)===A));
+  const f=v=>v==null||v===''?'':(+v).toFixed(2);
+  let h=`<div style="margin-top:8px"><b style="font-size:14px">경간 ${esc(H_(a))} → ${esc(H_(b))}</b> <span class="note">${rs.length?rs.length+'회 측정':'측정 기록 없음'}</span>`;
+  rs.slice(0,6).forEach((r,k)=>{
+    const same=rs.slice(k+1).find(x=>String(x.phase||'')===String(r.phase||''));
+    const d=same?(+r.sag)-(+same.sag):null;
+    const own=ME&&(isAdmin()||ME.uid===r.created_by);
+    h+=`<div style="display:flex;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px">
+      <div style="flex:1;min-width:0"><b style="font-size:15px">${f(r.sag)} m</b>${r.sag_err!=null?` <span class="note">±${f(r.sag_err)}</span>`:''}${d!=null?` <span style="color:${Math.abs(d)>=0.3?'var(--danger)':'var(--muted)'}">(전 측정 ${d>=0?'+':''}${d.toFixed(2)})</span>`:''}
+        <br><span class="note">${esc(String(r.measured_at||'').slice(0,10))}${r.phase?' · '+esc(r.phase):''}${r.air_t!=null?' · 기온 '+(+r.air_t).toFixed(0)+'°':''}${r.span_len!=null?' · 경간 '+(+r.span_len).toFixed(0)+'m':''}${r.ratio!=null?' · '+(+r.ratio).toFixed(2)+'%':''}${r.survey!=null?' · 측량기 '+f(r.survey):''}${r.worker?' · '+esc(r.worker):''}</span>
+        ${r.memo?`<br><span class="note">${esc(r.memo)}</span>`:''}</div>
+      ${own?`<button class="ghost" type="button" data-sagdel="${r.id}" style="flex:none;padding:4px 8px;font-size:12px">삭제</button>`:''}</div>`;});
+  if(rs.length>6)h+=`<p class="note" style="margin:4px 0 0">이전 ${rs.length-6}회는 생략</p>`;
+  return h+'</div>';
+}
+async function sagFill(l,t,force){
+  const box=card.querySelector('#sagBox'); if(!box)return;
+  box.innerHTML='<span class="lb" style="font-weight:700">📏 이도 측정 (드론 이도측정 앱)</span><p class="note" style="margin:4px 0 0">불러오는 중…</p>';
+  const res=await sagRows(l,force);
+  const box2=card.querySelector('#sagBox'); if(!box2||!selT||selT.d!==t.d)return;
+  const ts=l.towers, i=ts.indexOf(t.d), prv=ts[i-1], nxt=ts[i+1];
+  let h='<span class="lb" style="font-weight:700">📏 이도 측정 (드론 이도측정 앱)</span>';
+  if(res.err)h+=`<p class="note" style="margin:4px 0 0">${esc(res.err)}</p>`;
+  else{ if(prv)h+=sagSpanHTML(prv,t.d,res.rows); if(nxt)h+=sagSpanHTML(t.d,nxt,res.rows);
+    const free=res.rows.filter(r=>r.span_from==null&&r.span_to==null).length;
+    h+=`<p class="note" style="margin:6px 0 0">이도측정 앱에서 📍 선로·경간을 이 선로로 고르고 저장하면 여기에 쌓여요${free?` · 경간 미지정 ${free}건`:''}.</p>`;}
+  h+='<button class="ghost" type="button" id="sagRe" style="margin-top:6px">↻ 이도 기록 새로고침</button>';
+  box2.innerHTML=h;
+  box2.querySelector('#sagRe').onclick=()=>sagFill(l,t,true);
+  box2.querySelectorAll('[data-sagdel]').forEach(b=>b.onclick=async()=>{
+    if(!confirm('이 이도 측정 기록을 지울까요? (되돌릴 수 없어요)'))return;
+    const {error}=await sb.from(T_SAG).delete().eq('id',+b.dataset.sagdel);
+    if(error){say('삭제 오류: '+error.message);return;}
+    say('이도 기록을 지웠어요'); sagFill(l,t,true);});
+}
 function say(m,stay){const e=gid('toast');e.textContent=m;e.hidden=false;clearTimeout(toastT);if(!stay)toastT=setTimeout(()=>e.hidden=true,2600);else toastT=setTimeout(()=>e.hidden=true,12000);}
 function askYes(msg,okText){return new Promise(res=>{
   const ov=el('div','lg-modal'), bx=el('div','lg-modal-box panel');
@@ -3732,7 +3844,7 @@ function groupCard(t,tp,g){
   const head=el('div','group-head');
   head.append(el('b',null,g.label),el('small',null,`${done}/${ids.length}측 등록`));
   c.append(head);
-  if(SEQ_ITEMS[g.id]&&AS){const sb2=el('button','primary seq-mini',`📷 ${SEQ_ITEMS[g.id]} 여러 장 순서대로 (빈 칸부터)`);sb2.type='button';sb2.onclick=()=>openSeq(g.id);c.append(sb2);}
+  if(SEQ_ITEMS[g.id]&&AS){const sb2=el('button','primary seq-mini',`📷 ${SEQ_ITEMS[g.id]} 여러 장 한번에 (빈 칸부터)`);sb2.type='button';sb2.onclick=()=>openSeq(g.id);c.append(sb2);}
   const curN=g.nums?(numSel[gk]||'1'):null;
   const curT=g.nums?(TIER_KEYS.includes(tierSel[gk])?tierSel[gk]:'u'):null;
   const inNo=([s,n,tr])=>!g.nums||((s.includes('2_')?'2':'1')===curN&&(!tr||tr===curT));
@@ -3771,9 +3883,14 @@ function groupCard(t,tp,g){
     const lb=el('label','check');
     const cb=document.createElement('input');cb.type='checkbox';cb.id='sup_'+g.id;cb.checked=on;cb.disabled=has;
     cb.onchange=()=>{t.d.sup=t.d.sup||{};t.d.sup[g.id]=cb.checked;save();renderLedger();};
-    lb.append(cb,document.createTextNode('지지애자 추가 (선택)'));
+    lb.append(cb,document.createTextNode(g.optLabel||'지지애자 추가 (선택)'));
     c.append(lb);
-    if(on) g.optSides.filter(inNo).forEach(renderSide);
+    // v21.65: 지지애자 련 수에 맞춰 칸을 보여 줌 — 1련 지지 · 2련 전원/부하 · 3련 전원/중앙/부하 (련 수를 안 정했으면 전원/부하)
+    const supCut=([s,n])=>{if(g.optSides!==SUP)return [[s,n]];const no=s.includes('2_')?'2':'1',r=+t.d['supR'+no]||0,pos=s.replace(/^sup_(2_)?/,''),has2=photosOf(tid,g.id+'_'+s).length>0;
+      if(r===1)return pos==='src'?[[s,`지지애자 #${no}`]]:has2?[[s,n]]:[];
+      if(r>=3)return [[s,n]];
+      return pos==='mid'&&!has2?[]:[[s,n]];};
+    if(on) g.optSides.filter(inNo).flatMap(supCut).forEach(renderSide);
   }
   return c;
 }
@@ -3886,7 +4003,8 @@ function photosChanged(){
 }
 
 /* ---------- 순서대로 한번에 첨부 ----------
-   여러 장을 고르면 고른 순서대로, 아직 사진이 없는 다음 칸부터 자동으로 들어감.
+   v21.31: 고르는 순서는 상관없음 — ① 파일 이름에 항목이 있으면(드론 기별촬영 앱 사진 "01_애자련_#1_전원측_하단.jpg") 그 칸에,
+           ② 나머지는 찍은 시간(사진 속 촬영시각) 순서대로 아직 사진이 없는 칸에 차례로 들어감.
    기초부지까지 올리고 나중에 애자련을 고르면 애자련 첫 빈 칸부터 이어서 들어감 */
 function seqOrder(t){
   const l=cur(), r=[];
@@ -3904,6 +4022,8 @@ function seqOrder(t){
     [['d','하단'],['m','중단'],['u','상단']].forEach(([tr,tn])=>add('insulator_'+(tr==='u'?'':tr+'_')+p+sd,`애자련 #${no} ${sn} ${tn}`))));
   if(lineHas(l,'OPGW')) [['src','전원측'],['mid','중앙'],['load','부하측']].forEach(([s,n])=>add('opgw_'+s,'OPGW '+n));
   if(lineHas(l,'GW')) [['src','전원측'],['mid','중앙'],['load','부하측']].forEach(([s,n])=>add('gw_'+s,'GW '+n));
+  // v21.32: 전경 4면 — 기본은 꺼짐(휴대폰 사진 시간순 채우기엔 안 씀) · 드론 기별촬영 사진은 이름으로 들어감
+  [['src','전원측'],['s1','#1측'],['load','부하측'],['s2','#2측']].forEach(([k,n])=>add('view_'+k,'전경 '+n,false));
   let off={}; try{off=JSON.parse(lsGet('tower3d-seq-off')||'{}')||{};}catch(e){}
   r.forEach(x=>{if(x.id in off) x.on=!off[x.id];});
   return r;
@@ -3930,7 +4050,7 @@ function openSeq(scope){
     if(!left.length){
       bx.append(el('p','note',scope?`${SEQ_ITEMS[scope]} 칸에 모두 사진이 있어요. 바꾸려면 사진을 지운 뒤 다시 하세요.`:'순서표의 모든 칸에 사진이 있어요.'));
     }else{
-      bx.append(el('p','note',`사진을 고른 순서대로 아래 빈 칸에 차례로 들어가요. (남은 칸 ${left.length}개)`));
+      bx.append(el('p','note',`고르는 순서는 상관없어요. 드론 기별촬영 사진은 파일 이름대로 그 칸에, 휴대폰 사진은 찍은 시간 순서대로 아래 빈 칸에 차례로 들어가요. (남은 칸 ${left.length}개)`));
       const ol=el('div','sq-list');
       left.forEach((x,i)=>ol.append(el('div','sq-row',`${i+1}. ${x.name}`)));
       bx.append(ol);
@@ -3958,18 +4078,88 @@ function seqSetup(){
     bx.append(ol,ok);
   });
 }
+// v21.31: 파일 이름 → 칸 (드론 기별촬영 앱 이름 규칙)
+const seqNorm=s=>String(s||'').replace(/\.[a-z0-9]+$/i,'').replace(/^[^#]*?(?=no\.?\s*_?\d)/i,'').replace(/\s*\(\d+\)$/,'').replace(/^(no\.?\s*\d+(-\d+)?|\d+(-\d+)?\s*호)[_\s-]*/i,'').replace(/^\d{1,3}[_\s-]+/,'').replace(/[\s_()\-]+/g,'').replace(/전원측/g,'전원').replace(/부하측/g,'부하').toUpperCase();   // v21.39: '측'은 있어도 없어도 같게
+function slotByName(fname,ord){
+  const n=seqNorm(fname); if(!n) return null;
+  // v21.38: 순번표에 없는 칸도 이름으로 (항공장애등·고광도, 함체·제어함, OPGW 여장·함체, 매설지선 등)
+  const sd=/전원/.test(n)?'src':/부하/.test(n)?'load':null;
+  if(/(제어함|함체|제어반)/.test(n)&&/(고광도|항공|장애|저광도|중광도)/.test(n)) return 'air_light_box';
+  if(/(고광도|중광도|저광도|항공장애등|장애등|항공등)/.test(n)) return 'air_light_'+(sd||'src');
+  if(/OPGW/.test(n)&&/여장/.test(n)) return 'opgw_extra';
+  if(/OPGW/.test(n)&&/(함체|접속함)/.test(n)) return 'opgw_box';
+  if(/매설지선/.test(n)) return 'gnd';
+  if(/기초보호/.test(n)) return 'fprot';
+  if(/국가지점/.test(n)) return 'nat_plate';
+  if(/전력선종류/.test(n)) return 'power_line';
+  if(/SP종류/.test(n)) return 'sp_type';
+  if(/전경/.test(n)) return /#1측/.test(n)?'view_s1':/#2측/.test(n)?'view_s2':/전원/.test(n)?'view_src':/부하/.test(n)?'view_load':'skip';
+  const pos=/전원/.test(n)?'src':/중앙/.test(n)?'mid':/부하/.test(n)?'load':null;
+  if(/지지/.test(n)&&!/OPGW|GW/.test(n)) return (/년도/.test(n)?'insulator_year':'insulator')+'_sup'+(/#2|2회선/.test(n)?'_2':'')+'_'+(pos||'src');   // v21.65: 지지애자 (#1·#2, 전원·중앙·부하)
+  if(/OPGW/.test(n)&&pos) return 'opgw_'+pos;
+  if(/(^|[^P])GW/.test(n)&&pos&&!/애자련/.test(n)) return 'gw_'+pos;
+  if(/기초부지/.test(n)) return 'base';
+  const hit=ord.find(x=>seqNorm(x.name)===n)||ord.find(x=>n.includes(seqNorm(x.name))&&seqNorm(x.name).length>=4&&/애자련|구명줄|클램프|상부|번호찰|표시찰/.test(x.name));
+  return hit?hit.id:null;
+}
+// 사진 속 촬영시각 (EXIF DateTimeOriginal) — 없으면 파일 수정시각
+async function shotTime(file){
+  try{
+    const buf=await file.slice(0,262144).arrayBuffer(), v=new DataView(buf);
+    if(v.getUint16(0)!==0xFFD8) throw 0;
+    let o=2;
+    while(o+4<v.byteLength){
+      const mk=v.getUint16(o), len=v.getUint16(o+2);
+      if(mk===0xFFE1&&v.getUint32(o+4)===0x45786966){
+        const T=o+10, le=v.getUint16(T)===0x4949, u16=a=>v.getUint16(a,le), u32=a=>v.getUint32(a,le);
+        const ifd=(start,tag)=>{const n=u16(start);for(let i=0;i<n;i++){const e=start+2+i*12;if(u16(e)===tag)return e;}return -1;};
+        const i0=T+u32(T+4), ex=ifd(i0,0x8769); if(ex<0) throw 0;
+        const ei=T+u32(ex+8);
+        for(const tag of [0x9003,0x9004]){const e=ifd(ei,tag);if(e>=0){const at=T+u32(e+8);let str='';for(let k=0;k<19;k++)str+=String.fromCharCode(v.getUint8(at+k));
+          const m=str.match(/(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/);if(m)return new Date(+m[1],m[2]-1,+m[3],+m[4],+m[5],+m[6]).getTime();}}
+        throw 0;
+      }
+      if((mk&0xFF00)!==0xFF00) break; o+=2+len;
+    }
+  }catch(e){}
+  return file.lastModified||0;
+}
 seqIn.addEventListener('change',async()=>{
   const job=seqJob; seqJob=null;
   const files=[...(seqIn.files||[])].filter(x=>!x.type||x.type.startsWith('image/')); seqIn.value='';
   if(!job||!files.length) return;
   const t=towers.find(x=>x.d.id===job.tid); if(!t) return;
   if(!canEdit()){say(RO_MSG);return;}
-  const left=seqLeft(t,job.scope), targets=left.slice(0,files.length);
-  const extra=files.length-targets.length, done=[];
+  // v21.31: 이름으로 칸 찾기 → 나머지는 찍은 시간 순서로 빈 칸에
+  const left=seqLeft(t,job.scope), ord=seqOrder(t), leftIds=new Set(left.map(x=>x.id));
+  const emptyAny=new Map(ord.filter(x=>inScope(x.id,job.scope)&&!photosOf(t.d.id,x.id).length).map(x=>[x.id,x]));
+  const pairs=[], rest=[], skipped=[];
+  for(const f of files){
+    const sid=slotByName(f.name,ord);
+    if(sid==='skip'){skipped.push(f.name);continue;}
+    if(sid&&leftIds.has(sid)){pairs.push({s:left.find(x=>x.id===sid),file:f});leftIds.delete(sid);emptyAny.delete(sid);continue;}
+    const again=sid&&pairs.find(p=>p.s.id===sid);
+    if(again){pairs.push({s:again.s,file:f});continue;}   // v21.34: (1)(2) 붙은 같은 이름 → 같은 칸에 한 장 더
+    if(sid&&emptyAny.has(sid)){pairs.push({s:emptyAny.get(sid),file:f});emptyAny.delete(sid);continue;}   // 순서표에서 꺼진 칸(전경 등)도 이름이 맞으면 넣음
+    if(sid&&ord.some(x=>x.id===sid)&&!inScope(sid,job.scope)){skipped.push(f.name);continue;}
+    if(sid&&ord.some(x=>x.id===sid)){skipped.push(f.name+' (이미 사진 있음)');continue;}
+    rest.push(f);
+  }
+  if(rest.length){
+    say('찍은 시간 순서 확인 중…',true);
+    const tm=await Promise.all(rest.map(shotTime));
+    const sorted=rest.map((f,i)=>({f,t:tm[i],i})).sort((a,b)=>(a.t-b.t)||(a.i-b.i)).map(x=>x.f);
+    const free=left.filter(x=>leftIds.has(x.id));
+    sorted.forEach((f,i)=>{if(free[i])pairs.push({s:free[i],file:f});});
+  }
+  const ordIdx=id=>ord.findIndex(x=>x.id===id);
+  pairs.sort((a,b)=>ordIdx(a.s.id)-ordIdx(b.s.id));
+  const targets=pairs.map(p=>p.s), fileOf=pairs.map(p=>p.file);
+  const extra=files.length-skipped.length-targets.length, done=[];
   let step='사진 줄이기';
   try{
     for(let i=0;i<targets.length;i++){
-      const s=targets[i], file=files[i];
+      const s=targets[i], file=fileOf[i];
       say(`저장 중… ${i+1}/${targets.length} · ${s.name}`,true);
       step='사진 줄이기'; const blob=await shrink(file);
       const pid='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -3979,18 +4169,109 @@ seqIn.addEventListener('change',async()=>{
       done.push({name:s.name+(r==='queued'?' (📵 휴대폰에 보관 · 연결되면 올림)':''),p:{id:pid,path}});
     }
     await pullPhotos(true);
-    seqDone(done,extra,null);
+    seqDone(done,extra,null,skipped);
   }catch(e){
     console.error(e); try{await pullPhotos(true);}catch(_){}
-    seqDone(done,extra,`${step}: ${(e&&(e.message||e.error))||e}`);
+    seqDone(done,extra,`${step}: ${(e&&(e.message||e.error))||e}`,skipped);
   }
 });
-function seqDone(done,extra,err){
+/* v21.33: 선로 전체 사진 한번에 — 파일 이름에 철탑 번호와 항목이 있으면 그 철탑·그 칸에 자동으로
+   예) No23_01_애자련_#1_전원측_하단.jpg (드론 기별촬영 앱) · 23호 애자련 #2 부하측 상단.jpg · No.23 기초부지.jpg */
+// v21.35: "81~82 전경" = 81호에서 82호 쪽(경간) → 81호 철탑의 그쪽 전경 칸
+const spanFromName=fn=>{const m=String(fn||'').replace(/\.[a-z0-9]+$/i,'').match(/(?:no\.?\s*)?(\d+(?:-\d+)?)\s*호?\s*[~∼〜]\s*(?:no\.?\s*)?(\d+(?:-\d+)?)/i);return m?[m[1],m[2]]:null;};
+const towerFromName=fn=>{const sp=spanFromName(fn);if(sp)return sp[0];const n=String(fn||'').replace(/\.[a-z0-9]+$/i,'');
+  const m=n.match(/no\.?\s*_?(\d+(?:-\d+)?)/i)||n.match(/(\d+(?:-\d+)?)\s*호/);return m?m[1]:null;};
+const labKey=s=>String(s||'').replace(/[^0-9-]/g,'').replace(/^0+(?=\d)/,'');
+// v21.36: 갤러리(사진 선택기)는 파일 이름을 숫자(20884.jpg)로 바꿔 보내서 이름을 못 읽음 → 파일 관리자로 열리게 accept 없음
+const bulkIn=document.createElement('input'); bulkIn.type='file'; bulkIn.multiple=true;
+bulkIn.style.cssText='position:fixed;left:-9999px;width:1px;height:1px;opacity:0'; bulkIn.tabIndex=-1; document.body.append(bulkIn);
+let bulkLine=null;
+gid('bulkBtn').addEventListener('click',()=>{
+  const l=ALL?null:cur(); if(!l||!l.towers){say('먼저 위에서 선로 하나를 고르세요 (전체 선로 보기에서는 안 돼요)');return;}
+  if(!canEdit()){say(RO_MSG);return;}
+  seqModal((bx,close)=>{
+    bx.append(el('p',null,`📷 ${l.name} 사진 한번에 넣기`));
+    bx.append(el('p','note','파일 이름에 철탑 번호와 항목이 있으면 그 철탑의 그 칸에 자동으로 들어가요. 고르는 순서·개수 상관없어요.'));
+    const ol=el('div','sq-list');
+    ['No23_01_애자련_#1_전원측_하단.jpg  (드론 기별촬영 앱)','23호 애자련 #2 부하측 상단.jpg','No.23 기초부지.jpg · No.23 번호찰.jpg','81~82 전경.jpg → 81호 부하측 전경 · 82~81 전경.jpg → 82호 전원측 전경','No.23 OPGW 중앙.jpg · No.23 전경 전원측.jpg'].forEach(x=>ol.append(el('div','sq-row',x)));
+    bx.append(el('p','err','⚠ 꼭 "내 파일·파일 관리자"에서 폴더(예: 다운로드/기별촬영)를 열어 고르세요. 갤러리에서 고르면 이름이 숫자로 바뀌어 칸을 못 찾아요.'));
+    bx.append(ol,el('p','note','이름 뒤에 (1)·(2)가 붙은 사진은 같은 칸에 여러 장으로 들어가요. 이미 있는 사진은 지우지 않고, 똑같은 파일은 다시 올리지 않아요.'));
+    const go=el('button','primary','🖼️ 사진 고르기'); go.type='button';
+    go.onclick=()=>{bulkLine=l.id;close();bulkIn.value='';bulkIn.click();};
+    const no=el('button','ghost','닫기'); no.type='button'; no.onclick=close;
+    // v21.42: 같은 칸에 같은 파일 이름으로 두 번 들어간 사진 정리 (먼저 올린 것만 남김)
+    const dup=el('button','ghost','🧹 이 선로의 중복 사진 정리'); dup.type='button';
+    dup.onclick=async()=>{
+      const ids=new Set(l.towers.map(d=>d.id)), seen=new Set(), gone=[];
+      photos.filter(p=>ids.has(p.towerId)&&p.name).sort((a,b)=>(a.at||0)-(b.at||0)).forEach(p=>{const k=p.towerId+'|'+p.slot+'|'+p.name;if(seen.has(k))gone.push(p);else seen.add(k);});
+      if(!gone.length){say('중복 사진이 없어요');return;}
+      if(!await askYes(`같은 칸에 같은 이름으로 두 번 들어간 사진 ${gone.length}장을 지울까요? (먼저 올린 것은 남겨요)`,'지우기'))return;
+      close(); let n=0;
+      for(const p of gone){say(`정리 중… ${++n}/${gone.length}`,true);try{await deletePhoto(p,true);}catch(e){console.warn(e);}}
+      await pullPhotos(true); say(`중복 사진 ${gone.length}장을 지웠어요`);
+    };
+    bx.append(go,dup,no);
+  });
+});
+bulkIn.addEventListener('change',async()=>{
+  const lid=bulkLine; bulkLine=null;
+  const files=[...(bulkIn.files||[])].filter(x=>(!x.type||x.type.startsWith('image/'))&&!/\.(zip|pdf|xlsx?|docx?|txt|csv)$/i.test(x.name||'')); bulkIn.value='';
+  const l=lines.find(x=>x.id===lid); if(!l||!files.length) return;
+  if(files.every(f=>/^[0-9_\-]+\.(jpe?g|png|heic|webp)$/i.test(f.name||''))){
+    seqModal((bx,close)=>{
+      bx.append(el('p',null,'사진 이름을 못 읽었어요'));
+      bx.append(el('p','note',`고른 사진 이름이 ${files.slice(0,2).map(f=>f.name).join(', ')}처럼 숫자로만 들어왔어요. 갤러리(사진 선택기)에서 고르면 휴대폰이 이름을 바꿔서 보내요.`));
+      bx.append(el('p','note','[📷 사진 넣기] → 사진 고르기 → 왼쪽 위 ☰ 메뉴 또는 "찾아보기"에서 "내 파일·다운로드"를 열고, 이름을 바꿔 둔 폴더에서 고르세요.'));
+      const ok=el('button','primary','확인'); ok.type='button'; ok.onclick=close; bx.append(ok);
+    });
+    return;
+  }
+  if(!canEdit()){say(RO_MSG);return;}
+  const byLab=new Map(l.towers.map(d=>[labKey(d.label),d]));
+  const plan=[], bad=[], used=new Set();
+  for(const f of files){
+    const tl=towerFromName(f.name);
+    if(!tl){bad.push(f.name+' · 철탑 번호 없음');continue;}
+    const d=byLab.get(labKey(tl)); if(!d){bad.push(f.name+` · 이 선로에 No.${tl} 없음`);continue;}
+    const ord=seqOrder({d}); let sid=slotByName(f.name,ord);
+    const sp=spanFromName(f.name);
+    if(sp&&/전경/.test(f.name)&&!/전원|부하|#[12]측/.test(f.name)){   // 81~82 전경: 82호가 선로에서 뒤쪽(번호 진행 방향)이면 부하측, 앞쪽이면 전원측
+      const i1=l.towers.indexOf(d), d2=byLab.get(labKey(sp[1])), i2=d2?l.towers.indexOf(d2):-1;
+      sid=i2<0?null:(i2>i1?'view_load':'view_src');
+      if(!sid){bad.push(f.name+` · 이 선로에 No.${sp[1]} 없음`);continue;}
+    }
+    if(!sid||sid==='skip'){bad.push(f.name+' · 항목 이름을 모름');continue;}
+    const sl=ord.find(x=>x.id===sid)||(a=>a&&{id:a.id,name:a.label})(allSlots.find(x=>x.id===sid)); if(!sl){bad.push(f.name+' · 이 선로에 없는 항목');continue;}
+    // v21.34: 같은 칸 이름에 (1)(2)가 붙은 사진은 같은 칸에 여러 장으로 · 똑같은 파일 이름이 이미 그 칸에 있으면 건너뜀(두 번 올리기 방지)
+    const key=d.id+'|'+sid+'|'+f.name;
+    if(used.has(key)||photosOf(d.id,sid).some(p=>(p.name||'')===f.name)){bad.push(f.name+' · 같은 사진이 이미 있음');continue;}
+    const nth=plan.filter(x=>x.d===d&&x.sid===sid).length+photosOf(d.id,sid).length;
+    used.add(key); plan.push({d,sid,name:`No.${d.label} ${sl.name}`+(nth?` (${nth+1}번째 장)`:''),file:f});
+  }
+  // v21.40: 철탑 순서 → 칸 → 파일 이름 순으로 올림 (결과 목록도 그 순서)
+  plan.sort((a,b)=>(l.towers.indexOf(a.d)-l.towers.indexOf(b.d))||(a.sid<b.sid?-1:a.sid>b.sid?1:0)||a.file.name.localeCompare(b.file.name,'ko',{numeric:true}));
+  { const cnt={}; plan.forEach(it=>{const k=it.d.id+'|'+it.sid;const base=photosOf(it.d.id,it.sid).length;cnt[k]=(cnt[k]==null?base:cnt[k])+1;it.name=it.name.replace(/ \(\d+번째 장\)$/,'')+(cnt[k]>1?` (${cnt[k]}번째 장)`:'');}); }
+  const done=[]; let err=null, step='';
+  try{
+    for(let i=0;i<plan.length;i++){
+      const it=plan[i]; say(`저장 중… ${i+1}/${plan.length} · ${it.name}`,true);
+      step='사진 줄이기'; const blob=await shrink(it.file);
+      const pid='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7), path=it.d.id+'/'+pid+'.jpg';
+      step='사진 올리기';
+      const r=await putPhoto({pid,path,blob,tid:it.d.id,lineId:l.id,slot:it.sid,name:it.file.name||'',at:Date.now()+i,replace:false});
+      done.push({name:it.name+(r==='queued'?' (📵 휴대폰에 보관 · 연결되면 올림)':''),p:{id:pid,path}});
+    }
+  }catch(e){console.error(e);err=`${step}: ${(e&&(e.message||e.error))||e}`;}
+  try{await pullPhotos(true);}catch(_){}
+  seqDone(done,0,err,bad);
+});
+function seqDone(done,extra,err,skipped){
   document.getElementById('toast').hidden=true;
   seqModal((bx,close)=>{
     bx.append(el('p',null,err?`${done.length}장 저장 후 멈췄어요`:`${done.length}장을 각 칸에 넣었어요`));
     if(err) bx.append(el('p','err',err+' · 다시 하면 남은 빈 칸부터 이어서 들어가요.'));
-    if(extra>0) bx.append(el('p','err',`빈 칸보다 사진이 ${extra}장 많아서 뒤의 ${extra}장은 넣지 않았어요.`));
+    if(extra>0) bx.append(el('p','err',`빈 칸보다 사진이 ${extra}장 많아서 나중에 찍은 ${extra}장은 넣지 않았어요.`));
+    if(skipped&&skipped.length){bx.append(el('p','note',`못 넣은 사진 ${skipped.length}장:`));const sk=el('div','sq-list');skipped.slice(0,30).forEach(x=>sk.append(el('div','sq-row',x)));if(skipped.length>30)sk.append(el('div','sq-row','…'));bx.append(sk);}
     const ol=el('div','sq-list'); done.forEach((d,i)=>ol.append(el('div','sq-row',`✓ ${d.name}`))); bx.append(ol);
     const ok=el('button','primary','확인'); ok.type='button'; ok.onclick=close;
     const undo=el('button','ghost danger','방금 넣은 사진 모두 지우기'); undo.type='button';
@@ -3999,7 +4280,7 @@ function seqDone(done,extra,err){
   });
 }
 
-const ORG_DIR='철탑사진';   // 사진 묶음 받기 때 맨 위 폴더 이름 (예: ○○지사 기술팀)
+const ORG_DIR='울산지점';   // 사진 묶음 받기 때 맨 위 폴더 이름 (예: ○○지사 기술팀)
 /* 사진 ZIP: ${ORG_DIR}/선로/철탑/항목.jpg */
 const crcT=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
 function crc32(u){let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=crcT[(c^u[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
@@ -4030,7 +4311,12 @@ const safe=s=>(s||'').replace(/[\\/:*?"<>|]/g,'_').trim()||'이름없음';
    · 철탑형·높이를 고치지 않은 철탑은 "미수정"으로 남김 */
 function loadXLSX(){
   if(window.XLSX)return Promise.resolve();
-  return new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';s.onload=res;s.onerror=()=>rej(new Error('엑셀 프로그램을 불러오지 못했어요. 인터넷 연결을 확인하세요.'));document.head.appendChild(s);});
+  // v21.69: 일부 .xls(셀 메모가 깨진 파일)에서 엑셀 도구가 멈추는 버그를 고쳐서 불러옴
+  const URL_X='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+  const viaTag=()=>new Promise((res,rej)=>{const s=document.createElement('script');s.src=URL_X;s.onload=res;s.onerror=()=>rej(new Error('엑셀 프로그램을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.'));document.head.appendChild(s);});
+  return fetch(URL_X).then(r=>{if(!r.ok)throw 0;return r.text();}).then(js=>{
+    js=js.replace('p={a:q[1],t:ue.TxO.t}','p={a:q[1],t:ue&&ue.TxO?ue.TxO.t:""}');
+    const s=document.createElement('script');s.textContent=js;document.head.appendChild(s);if(!window.XLSX)throw 0;}).catch(()=>window.XLSX?null:viaTag());
 }
 function xlTension(l,i){const d=l.towers[i],n=l.towers.length,auto=i===0||i===n-1||i%6===5||(i>0&&i<n-1&&angOf(d)!==0);return {ten:d.type!=null?!!d.type:auto,auto:d.type==null};}
 function xlProgress(l,i){
@@ -4086,6 +4372,8 @@ function xlRows(){
         '철탑 밑':(LAND.find(x=>x.k===d.land)||{}).name||'',
         '위험철탑':d.danger?'○':'',
         '지세 고친 값':jsTxt,
+        '설비 대장':d.ledger&&d.ledger.rows?d.ledger.rows.map((o,i)=>(o['회선']||('#'+(i+1)))+': '+Object.keys(o).filter(k=>k!=='회선').map(k=>k.replace('|',' ')+' '+o[k]).join(', ')).join(' / '):'',
+        '애자 제작사·연월':d.insul&&d.insul.rows?d.insul.rows.map(o=>o['회선']+': '+Object.keys(o).filter(k=>k!=='회선').map(k=>k+' '+o[k]).join(', ')).join(' / '):'',
         '하차→철탑 이동':acc?`${Math.round(acc.sec/60)}분 · ${kmT(acc.m)} (${acc.date})`:'',
         '경간 순시 기록':wk?`${kmT(wk.m)} · ${hms(wk.sec)} (${wk.date})`:'',
         '기별사진':pr.total?pr.done+'/'+pr.total:''
@@ -4130,6 +4418,705 @@ async function exportXlsx(){
   }catch(e){say('앱에서는 내려받지 못했어요. 크롬에서 앱 주소를 열고 📊 엑셀을 누르세요. ('+(e.message||e)+')',true);}
 }
 gid('xlsBtn').addEventListener('click',exportXlsx);
+
+/* ---------- v21.43: 선로 기별 엑셀로 철탑 정보 고치기 ----------
+   제목 줄(철탑번호·높이·철탑형…)을 스스로 찾아 철탑 번호로 맞춤 → 바뀔 내용을 먼저 보여 주고 [적용]해야 바뀜
+   빈칸·'미수정'은 건너뜀(앱 값 그대로) · 앱에서 내려받은 엑셀(📊)을 고쳐서 다시 넣어도 됨 */
+const XL_COLS={
+  no:['철탑번호','철탑no','철탑 no','no','no.','번호','호수','기번','철탑','탑번호','지지물번호'],
+  form:['철탑형','탑형','형식','철탑형식','철탑 형','type','형'],
+  h:['높이(m)','높이','철탑높이','탑고','높이m','h(m)'],
+  ten:['현수/내장','현수내장','내장/현수','지지방식','현수·내장','현수,내장','장주'],
+  span:['경간(m) 다음 철탑까지','경간(m)','경간','경간장','경간길이','span'],
+  lat:['위도','lat','latitude','y좌표'],
+  lng:['경도','lng','lon','longitude','x좌표'],
+  ll:['좌표','위경도','위치','gps'],
+  cir:['회선수','회선','회선 수'],
+  gw:['가공지선','가공지선조수','gw조수','gw 조수'],
+  line:['선로명','선로']
+};
+const xlKey=s=>String(s==null?'':s).replace(/\s+/g,'').toLowerCase();
+function xlFindCols(rows){
+  for(let r=0;r<Math.min(25,rows.length);r++){
+    const row=rows[r]||[], m={};
+    row.forEach((c,ci)=>{const k=xlKey(c);if(!k)return;
+      for(const f in XL_COLS){if(m[f]!=null)continue;if(XL_COLS[f].some(w=>k===xlKey(w)||(w.length>=3&&k.startsWith(xlKey(w))))){m[f]=ci;break;}}});
+    const more=['form','h','ten','span','lat','ll','cir','gw'].filter(f=>m[f]!=null).length;
+    if(m.no!=null&&more>=1) return {hr:r,m};
+  }
+  return null;
+}
+const xlNum=v=>{if(typeof v==='number')return v;const m=String(v==null?'':v).replace(/,/g,'').match(/-?\d+(\.\d+)?/);return m?parseFloat(m[0]):NaN;};
+const xlEmpty=v=>{const t=String(v==null?'':v).trim();return !t||t==='미수정'||t==='미입력'||t==='-';};
+const xlIn=document.createElement('input'); xlIn.type='file'; xlIn.accept='.xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel';
+xlIn.style.cssText='position:fixed;left:-9999px;width:1px;height:1px;opacity:0'; xlIn.tabIndex=-1; document.body.append(xlIn);
+let xlLine=null;
+/* v21.44: 선로 설비 대장 엑셀 (No·장주도·회선·애자수량·전선댐퍼·가공댐퍼·철탑도장·항공구·고광도·피뢰기…)
+   한 철탑이 회선마다 한 줄(#1·#2)씩 · 시트마다 선로 하나 · 쪽마다 제목 줄이 반복되는 양식 */
+const LG_isHead=row=>row&&row.some(c=>String(c).replace(/\s/g,'')==='장주도');
+function lgCols(r1,r2){   // 두 줄 제목 → 칸마다 "큰제목|작은제목"
+  const cols=[];let h1='';
+  const n=Math.max(r1.length,r2.length);
+  for(let c=0;c<n;c++){const a=String(r1[c]==null?'':r1[c]).replace(/\s+/g,'');if(a)h1=a;cols.push(h1+'|'+String(r2[c]==null?'':r2[c]).replace(/\s+/g,''));}
+  return cols;
+}
+const lgNorm=s=>String(s||'').replace(/\d+\s*kv/ig,'').replace(/t\s*\/\s*l/ig,'').replace(/\(.*?\)/g,'').replace(/[\s·\-–_~#]/g,'').replace(/량/g,'랑').toLowerCase();
+const lgO=v=>/^(o|○|◯|0|ㅇ)$/i.test(String(v||'').trim())&&String(v).trim()!=='0';
+const lgNum=v=>{if(typeof v==='number')return v;const t=String(v||'').trim();if(!t||/^x$/i.test(t)||t==='-')return 0;const m=t.replace(/(\d),(?=\d{3}\b)/g,'$1').match(/\d+(\.\d+)?/);return m?+m[0]:0;};   // 12,345 → 12345
+const lgLab=v=>typeof v==='number'?(Number.isInteger(v)?String(v):String(+v.toFixed(2))):String(v||'').trim().replace(/[ㅡ–—~_]/g,'-').replace(/\s+/g,'');
+function lgBall(v){   // 9(주) · 8(백) · 백(5) · 적(5) · 적8 · 백7 · 주황3
+  const t=String(v||'').replace(/\s/g,''); if(!t||/^x$/i.test(t)) return null;
+  const n=(t.match(/\d+/)||[])[0]; if(!n) return null;
+  const w=/백|흰|w/i.test(t), r=/주|적|빨|r|오렌지/i.test(t);
+  return {n:+n, color:w&&!r?'W':'R'};
+}
+function lgArr(v){   // 전혼/부혼 · 전피/부혼 · 아킹혼 · 피뢰기 · 부혼 · 전피
+  const t=String(v||'').replace(/\s/g,''); if(!t||/^x$/i.test(t)) return null;
+  const k=s=>/피/.test(s)?'피뢰기':/혼|링/.test(s)?'아킹혼·링':null;
+  if(/[전부]/.test(t)&&/\//.test(t)||/^[전부]/.test(t)){
+    const r={};t.split('/').forEach(p=>{if(/^전/.test(p))r.S=k(p);else if(/^부/.test(p))r.L=k(p);});return r;
+  }
+  const kk=k(t); return kk?{S:kk,L:kk}:null;
+}
+// 시트 하나 → 철탑별 {label, rows:[회선 줄들]}
+function lgSheet(rows){
+  const towers=[];let cols=null,cur=null;
+  for(let r=0;r<rows.length;r++){
+    const row=rows[r]||[];
+    if(LG_isHead(row)){cols=lgCols(row,rows[r+1]||[]);r++;continue;}
+    if(!cols) continue;
+    const c0=row[0], s0=String(c0==null?'':c0).trim();
+    if(/kv/i.test(s0)&&row.slice(1).every(x=>!String(x||'').trim()||String(x).length>8)) continue;   // 쪽마다 반복되는 선로 제목 줄
+    const g={};cols.forEach((k,ci)=>{if(!(k in g))g[k]=[];g[k].push(row[ci]);});
+    const any=row.some(x=>String(x==null?'':x).trim());
+    if(!any) continue;
+    if(s0){if(s0.length>10||/[가-힣]{2,}/.test(s0)){cur=null;continue;}   // 표 아래 설명 글 등
+      cur={label:lgLab(c0),rows:[g]};towers.push(cur);}
+    else if(cur) cur.rows.push(g);
+  }
+  return towers;
+}
+const lgGet=(g,h1,h2,i)=>{const k=Object.keys(g).find(x=>x.startsWith(h1+'|')&&(h2==null||x===h1+'|'+h2));return k?g[k][i||0]:undefined;};
+const lgGetAny=(g,h1s,h2,i)=>{for(const h of h1s){const v=lgGet(g,h,h2,i);if(v!==undefined)return v;}return undefined;};
+// 한 철탑의 엑셀 값 → 앱 값 (바뀌는 것만)
+function lgTower(l,d,t){
+  const ch=[],set=[];
+  const add=(lab,from,to,fn)=>{ch.push(`${lab} ${from} → ${to}`);set.push(fn);};
+  const r1=t.rows[0]||{}, r2=t.rows[1]||{};
+  // 장주도: = 내장, ｜·∥ 현수, =｜= 내장+지지애자(점퍼)
+  const jj=Object.keys(r1).filter(k=>k.startsWith('장주도|')).flatMap(k=>r1[k]).slice(0,2).map(x=>String(x||'').replace(/\s/g,''));
+  if(jj.some(x=>x)){
+    const ten=jj.some(x=>/[=≡＝]/.test(x));
+    if(d.type!==ten) add('현수/내장',d.type==null?'자동':d.type?'내장':'현수',ten?'내장':'현수',()=>{d.type=ten;});
+  }
+  // 지지애자: 장주도에 =｜= 이거나 애자수량 '지지' 칸에 값
+  const sup=[0,1].map(i=>/[=≡＝][｜|∥][=≡＝]/.test(jj[i]||'')||!!String(lgGetAny([r1,r2][i],['애자수량'],'지지')||'').trim());
+  ['insulator','insulator_year'].forEach(id=>{const on=sup[0]||sup[1];const was=!!(d.sup&&d.sup[id]);if(on&&!was&&id==='insulator')add('지지애자','없음','있음 ('+(sup[0]?'#1':'')+(sup[0]&&sup[1]?'·':'')+(sup[1]?'#2':'')+')',()=>{d.sup=d.sup||{};d.sup.insulator=true;d.sup.insulator_year=true;});});
+  // 전선댐퍼 (회선 합)
+  const dp=k=>lgNum(lgGetAny(r1,['전선댐퍼'],k))+lgNum(lgGetAny(r2,['전선댐퍼'],k));
+  if(Object.keys(r1).some(k=>k.startsWith('전선댐퍼|'))){
+    const S=dp('전원'),L=dp('부하');
+    if(S!==(+d.dmpPS||0)||L!==(+d.dmpPL||0)) add('전력선 댐퍼',`전원 ${d.dmpPS||0}·부하 ${d.dmpPL||0}`,`전원 ${S}·부하 ${L}`,()=>{d.dmpPS=S;d.dmpPL=L;d.on_dmpP=S+L>0;});
+  }
+  // 가공댐퍼: #1 줄 = #1 쪽 가공지선(l.gw1), #2 줄 = #2 쪽(l.gw2) · 1조면 합쳐서 #1 쪽
+  if(Object.keys(r1).some(k=>k.startsWith('가공댐퍼|'))){
+    const acc={GW:[0,0],OPGW:[0,0]},one=gwOf(l,d)===1;
+    [r1,r2].forEach((g,i)=>{const ty=(i===0||one?l.gw1:l.gw2)==='OPGW'?'OPGW':'GW';acc[ty][0]+=lgNum(lgGet(g,'가공댐퍼','전원'));acc[ty][1]+=lgNum(lgGet(g,'가공댐퍼','부하'));});
+    [['GW','dmpGWS','dmpGWL','dmpGW'],['OPGW','dmpOPS','dmpOPL','dmpOP']].forEach(([ty,ks,kl,on])=>{
+      const [S,L]=acc[ty]; if(S===(+d[ks]||0)&&L===(+d[kl]||0)) return;
+      if(!S&&!L&&!(d[ks]||d[kl])) return;
+      add(ty+' 댐퍼',`전원 ${d[ks]||0}·부하 ${d[kl]||0}`,`전원 ${S}·부하 ${L}`,()=>{d[ks]=S;d[kl]=L;d['on_'+on]=S+L>0;});
+    });
+  }
+  // 철탑도장: 항공 → 항공장애 도색 · 환경 → 친환경 녹색
+  const av=lgO(lgGetAny(r1,['철탑도장'],'항공')), env=lgO(lgGetAny(r1,['철탑도장'],'환경'));
+  if(Object.keys(r1).some(k=>k.startsWith('철탑도장|'))){
+    if(av&&d.av!==true) add('항공 도색','없음','있음',()=>{d.av=true;});
+    if(env&&!d.green) add('친환경 녹색 도장','없음','있음',()=>{d.green=true;});
+  }
+  // 항공구(표시구): #1 줄 → #1, #2 줄 → #2
+  if(Object.keys(r1).some(k=>k.startsWith('항공구|'))){
+    const b=[lgBall(lgGet(r1,'항공구')),lgBall(lgGet(r2,'항공구'))];
+    const v={ball1R:0,ball1W:0,ball2R:0,ball2W:0};b.forEach((x,i)=>{if(x)v['ball'+(i+1)+x.color]+=x.n;});
+    const tot=v.ball1R+v.ball1W+v.ball2R+v.ball2W;
+    const same=['ball1R','ball1W','ball2R','ball2W'].every(k=>(+d[k]||0)===v[k]);
+    if(tot&&(!same||!d.ball)) add('항공구',`#1 적${d.ball1R||0} 백${d.ball1W||0} #2 적${d.ball2R||0} 백${d.ball2W||0}`,`#1 적${v.ball1R} 백${v.ball1W} #2 적${v.ball2R} 백${v.ball2W}`,()=>{Object.assign(d,v);d.ball=true;d.ballN=tot;});
+  }
+  // 고광도: 상:4 중:4 하:4 → 고광도 개수
+  const hv=lgGetAny(r1,['고광도']);
+  if(hv!=null&&String(hv).trim()){
+    const n=(String(hv).match(/\d+/g)||[]).reduce((a,x)=>a+(+x),0);
+    const cur=lampCounts(d);
+    if(n>0&&(cur.high!==n||!d.lamp)) add('고광도 항공장애등',d.lamp?cur.high+'개':'없음',n+'개',()=>{const c=lampCounts(d);d.lampN={high:n,mid:d.lampN?c.mid:0,low:d.lampN?c.low:0};d.lamp=true;});
+  }
+  // 피뢰기·아킹혼: #1 줄 → #1 전원·부하, #2 줄 → #2
+  if(Object.keys(r1).some(k=>k.startsWith('피뢰기|'))){
+    [r1,r2].forEach((g,i)=>{const a=lgArr(lgGetAny(g,['피뢰기']));if(!a)return;
+      [['S','전원측'],['L','부하측']].forEach(([s,n])=>{if(!a[s])return;const k='arr'+(i+1)+s;if(arrN(d[k])===a[s])return;
+        add(`#${i+1} ${n}`,arrN(d[k])||'없음',a[s],()=>{d[k]=a[s];});});});
+  }
+  // v21.45: 엑셀 줄 전체를 '설비 대장'으로 보관 (애자 제작사·년도·종류, 애자수량, 스페이서, 직선스리브, 기타사항…)
+  const keep=t.rows.map(g=>{const o={};Object.keys(g).forEach(k=>{if(/^no\|/i.test(k)||/^\|/.test(k))return;const v=g[k].map(x=>typeof x==='number'?lgLab(x):String(x==null?'':x).trim()).filter(Boolean).join(' / ');if(v)o[k.replace(/\|$/,'')]=v;});return o;}).filter(o=>Object.keys(o).length);
+  if(keep.length){const nv={rows:keep,sheet:t.sheet||''};const ov=d.ledger?JSON.stringify(d.ledger.rows):'';
+    if(ov!==JSON.stringify(keep)) add('설비 대장 기록',d.ledger?'있음':'없음',`${keep.reduce((a,o)=>a+Object.keys(o).length,0)}칸`,()=>{d.ledger={rows:nv.rows,sheet:nv.sheet,at:Date.now()};});}
+  return {ch,set};
+}
+// ── v21.48: 표준 '송전선로 기별대장' 양식 (지지물·수평각도·애자장치·전력선·가공지선·항공장애등…) ──
+const lgC=v=>String(v==null?'':v).replace(/\s+/g,'');
+const lgT=v=>typeof v==='number'?lgLab(v):String(v==null?'':v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').replace(/\s*\n\s*/g,' ').replace(/\s{2,}/g,' ').trim();
+let LG_CM=null, LG_CLR=false;   // LG_CLR: 엑셀에 없는 항공구는 지우기 (예전에 잘못 넣은 것 정리)
+   // v21.52: 엑셀 셀 메모 {시트:{행:{열:글}}}
+const STD_isHead=row=>row&&row.some(c=>lgC(c)==='지지물')&&row.some(c=>lgC(c)==='수평각도');
+const INS_isHead=row=>row&&row.some(c=>lgC(c)==='철탑번호')&&row.some(c=>lgC(c)==='애자구분');
+const LG_any=rows=>rows.some(r=>LG_isHead(r)||STD_isHead(r)||INS_isHead(r));
+function stdCols(rows,h){
+  const n=Math.max(...[0,1,2,3,4].map(k=>(rows[h+k]||[]).length));
+  const seg=[],G=[],G1=[];let g='',g1='';
+  for(let c=0;c<n;c++){
+    const s=[0,1,2,3,4].map(k=>lgC((rows[h+k]||[])[c])).filter(Boolean);seg.push(s);
+    const a=lgC((rows[h]||[])[c]),b=lgC((rows[h+1]||[])[c]);if(a){g=a;g1='';}if(b)g1=b;G.push(g);G1.push(g1);
+  }
+  const J=seg.map(s=>s.join(''));
+  const f=(re,from)=>{for(let c=from||1;c<n;c++)if(re.test(J[c]))return c;return -1;};
+  const C={span:f(/^경간/),dir:f(/방향/),deg:f(/도분/),form:J.indexOf('형'),tot:f(/전장/),low:f(/하단/),rfid:f(/RFID/i),
+    ry:J.map((x,c)=>/련형/.test(x)?c:-1).filter(c=>c>0).slice(0,2),arc:f(/^아킹/),arr:f(/^피뢰기/),
+    paint:f(/철탑도장/),jm:f(/^지목/),cum:f(/^누계/),lamp:f(/^표시등/),ball:f(/^표시구/),note:f(/^특기/)};
+  C.sb1=f(/^SB/i);C.sb2=C.sb1>0?f(/^SB/i,C.sb1+2):-1;
+  C.balls=C.ball>0?[C.ball].concat(C.ball+1<n&&!/기초/.test(J[C.ball+1])&&!/기초/.test(G[C.ball+1]||'')&&G[C.ball+1]===G[C.ball]?[C.ball+1]:[]):[];
+  // 가공지선 댐퍼 칸마다 GW / OPGW (제목에 적힌 대로, 없으면 null → 앱 선로 설정)
+  C.gwTy=[C.sb2,C.sb2+1].map(c=>{if(c<1)return null;const own=seg[c].slice(1).join('')+(c===C.sb2?'':seg[c][0]||''),all=J[c]+G1[c];
+    if(/OPGW/i.test(own))return 'OPGW';if(/가공|GW/i.test(own))return 'GW';if(/OPGW/i.test(all))return 'OPGW';return null;});
+  // 설비 대장 칸 이름
+  const last=C.note>0?C.note:Math.min(n-1,44), names={};
+  const nice=s=>s.filter(x=>!/^(m|개|각)$/.test(x)).reduce((a,x,i,arr)=>a+(i&&!(x.length===1&&arr[i-1].length===1)?' ':'')+x,'');
+  for(let c=1;c<=last;c++){let nm=nice(seg[c]);if(!nm)continue;
+    if(G1[c]&&!nm.includes(G1[c])&&G1[c]!==G[c])nm=G1[c]+' '+nm;
+    if(Object.values(names).includes(nm)){const p=nice((seg[c-1]||[]).slice(0,1));nm=(p&&!nm.startsWith(p)?p+' ':G[c]+' ')+nm;}
+    names[c]=nm;}
+  C.circ=[C.arc,C.arc+1].map(c=>c>0?(seg[c].find(x=>!/아킹|혼|링|전\/부|^#?\d$/.test(x))||''):'').map(x=>x.replace(/^(우측|좌측|우|좌)/,'').replace(/[-·#]/g,''));
+  C.names=names;return C;
+}
+function stdSheet(rows,cm){   // cm: {행:{열:메모}} (엑셀 셀 메모)
+  cm=cm||{};
+  const towers=[];let C=null,cur=null,title='';
+  for(let r=0;r<rows.length;r++){
+    const row=rows[r]||[];
+    if(!C){const t=row.map(lgT).find(x=>/선로명/.test(x));if(t&&!title)title=t.replace(/^.*?선로명\s*[:：]?\s*/,'').split(/\s{2,}|NO\./)[0].trim();}
+    if(STD_isHead(row)){C=stdCols(rows,r);r+=4;continue;}
+    if(!C) continue;
+    const s0=lgT(row[0]);
+    if(!row.some(x=>lgT(x))) continue;
+    if(s0){
+      const lab=s0.split('/')[0].trim();
+      if(/^(s\/?t|c\/?h)$/i.test(s0.replace(/\s/g,''))){cur={label:s0,row,cm:cm[r]||{},notes:[],st:true};towers.push(cur);continue;}
+      const m=lab.match(/^\d+(?:\s*-\s*\d+)*/);   // '1/자선로' · '54\n구48' · '55신설' · '45-1' → 앞 번호만
+      if(m&&lab.length<=12){cur={label:typeof row[0]==='number'?lgLab(row[0]):m[0].replace(/\s/g,''),row,cm:cm[r]||{},notes:[]};towers.push(cur);continue;}
+      cur=null;continue;   // 표 밖 설명 글
+    }
+    if(cur){const xs=row.map(lgT).filter(Boolean);if(xs.length<=3&&!xs.some(x=>/kv/i.test(x)&&/t\/l/i.test(x)))cur.notes.push(xs.join(' '));}
+  }
+  return {towers,C,title};
+}
+// 피뢰기 칸: '#1 부하' · '#북삼 #북양 전원' · '#1전/#2전' · '정보 전원' · 'X' → {arr1S:..,arr2L:..}
+function stdArr(v,circ){
+  const t=lgT(v);if(!t||/^x$/i.test(t))return {};
+  const r={},parts=t.split('/');let pend=[];
+  const cOf=p=>{const m=p.match(/#\s*\d(?:\s*[.,·&]\s*\d)*/g);if(m)return m.flatMap(x=>x.replace(/^#/,'').split(/[.,·&]/).map(y=>+y.replace(/\D/g,''))).filter(Boolean);   // v21.59: '#1.2' = #1·#2
+    const ws=p.replace(/전원|부하|[전부](?=\s|$)/g,' ').split(/[\s#]+/).filter(w=>w&&/[가-힣]/.test(w));
+    return ws.map(w=>{const i=circ.findIndex(c=>c&&(c.includes(w)||w.includes(c)));return i>=0?i+1:(circ.filter(Boolean).length?0:1);}).filter(x=>x);};
+  parts.forEach(p=>{const cs=cOf(p),q=p.replace(/#\s*\d(?:\s*[.,·&]\s*\d)*/g,' ').replace(/#[가-힣A-Za-z]+/g,w=>/(전원|부하)$/.test(w)?w.slice(-2):' '),sides=[/전/.test(q)?'S':null,/부/.test(q)?'L':null].filter(Boolean);   // '부하 전원' 이면 양쪽
+    if(sides.length){(cs.length?cs:pend.length?pend:[1,2]).forEach(c=>{if(c<=2)sides.forEach(sd=>r['arr'+c+sd]='피뢰기');});pend=[];}else pend=pend.concat(cs);});
+  return r;
+}
+function stdTower(l,d,t,C,ctx){
+  const ch=[],set=[],row=t.row;
+  const add=(lab,from,to,fn)=>{ch.push(`${lab} ${from} → ${to}`);set.push(fn);};
+  const v=c=>c>0?row[c]:'';
+  // 수평각도: 방향 L/R + 도분 '24-36' (엑셀 순서가 앱과 반대면 좌우를 뒤집음)
+  const dir=lgC(v(C.dir)).toUpperCase(), dg=lgT(v(C.deg));
+  if(/^[LR]$/.test(dir)){
+    let deg=NaN;const m=dg.match(/^(\d+)\s*[-:°˚도]\s*(\d+)/);if(m)deg=+m[1]+(+m[2])/60;else if(/^\d+(\.\d+)?$/.test(dg))deg=+dg;
+    const D=ctx.rev?(dir==='L'?'R':'L'):dir;
+    if(deg>0&&(d.angDir!==D||Math.abs((+d.angDeg||0)-deg)>0.02)){const f=x=>Math.floor(x)+'°'+String(Math.round((x%1)*60)).padStart(2,'0')+"'";
+      add('수평각',d.angDir?(d.angDir==='L'?'좌 ':'우 ')+f(+d.angDeg||0):'직선',(D==='L'?'좌 ':'우 ')+f(deg),()=>{d.angDir=D;d.angDeg=+deg.toFixed(4);});}
+  }
+  // 철탑 형식·전장
+  const fm=stripForm(lgT(v(C.form)));
+  if(fm&&fm.length<=8&&!/^(s\/?t|x|-)$/i.test(fm)&&fm!==stripForm(d.form)) add('형식',d.form?stripForm(d.form):'없음',fm,()=>{d.form=fm;});
+  // v21.55: 앱의 철탑 높이 = 기별대장 '높이 하단' (없을 때만 전장)
+  const HL=lgNum(v(C.low)),H=HL>0?HL:lgNum(v(C.tot));
+  if(H>=8&&H<=200&&Math.abs((+d.h||0)-H)>0.05) add(HL>0?'철탑 높이(하단)':'철탑 높이(전장)',d.h>0?d.h+'m':'자동',H+'m',()=>{d.h=H;});
+  // 련형: 〓 내장 · │∥ 현수 · 〓│〓 / =II= 지지애자
+  const rs=C.ry.map(c=>lgT(v(c)).replace(/\s/g,'')).filter(x=>x&&!/^x$/i.test(x));
+  if(rs.length){
+    const tenS=/[〓=＝≡―━─]/, susS=/[│|∥ⅡlI┃]/;
+    const ten=rs.some(x=>tenS.test(x)), sus=rs.some(x=>susS.test(x));
+    if(ten||sus){if(d.type!==ten) add('현수/내장',d.type==null?'자동':d.type?'내장':'현수',ten?'내장':'현수',()=>{d.type=ten;});
+      const sup=ten&&rs.some(x=>tenS.test(x)&&susS.test(x));
+      if(sup&&!(d.sup&&d.sup.insulator)) add('지지애자','없음','있음',()=>{d.sup=d.sup||{};d.sup.insulator=true;d.sup.insulator_year=true;});}
+  }
+  // v21.69: 누계경간 → d.cumM (고장점 거리 계산용)
+  {const cm=lgNum(v(C.cum));if(cm>0&&cm!==(+d.cumM||0))add('누계경간',d.cumM?d.cumM+'m':'없음',cm+'m',()=>{d.cumM=cm;});}
+  // v21.56: 애자 수량 #1·#2 (련형 옆 수량 칸) + 련형 기호
+  C.ry.forEach((c,i)=>{const k=i+1,x=v(c+1),n=typeof x==='number'?x:(/^\s*\d+\s*$/.test(String(x))?+x:0),ty=lgT(v(c)).replace(/\s/g,'');
+    // v21.63: 회선마다 전원·부하 따로 — 련 수(ren1S…) · 련당 애자 개수(insQ1S…)
+    //   련형 기호: 내장은 가로 기호 순서대로 전원·부하 (〓·= 2련, ― 1련, ≡ 3련) · 현수는 세로선 수
+    //   셀 메모: (지지 앞까지) '상단 전원 내측 1-10번 … 부하 외측 1-10번' → 쪽마다 련 수·개수
+    {const m=(((t.cm||{})[c+1]||'')+'\n'+((t.cm||{})[c]||'')).split(/지지\s*[:：]/)[0];
+      const y=(ty&&!/^x$/i.test(ty))?ty.replace(/[`'"\s]/g,''):'', cap=l.kv>=700?3:2;
+      const tch=y.match(/[〓=＝≡―─ㅡ]/g)||[], ten=tch.length>0||(!y&&d.type===true);
+      const R={S:0,L:0},Q={S:0,L:0};
+      if(tch.length){const w=ch=>/≡/.test(ch)?3:/[〓=＝]/.test(ch)?2:1;R.S=Math.min(cap,w(tch[0]));R.L=Math.min(cap,w(tch[tch.length-1]));}
+      else if(y){R.S=Math.min(cap,(y.match(/[│|lIｌ]/g)||[]).length+2*(y.match(/[∥Ⅱ]/g)||[]).length+3*(y.match(/Ⅲ/g)||[]).length);}
+      // 메모 '상단' 부분 (첫 블록)
+      const top=(m.split(/상단/)[1]||'').split(/중단|하단/)[0];
+      const rng=s=>[...s.matchAll(/(\d+)\s*-\s*(\d+)\s*번/g)].map(x=>Math.max(0,+x[2]-+x[1]+1));
+      if(top){const hasS=/전원/.test(top),hasL=/부하/.test(top);
+        if(ten&&(hasS||hasL)){const ps=top.split(/(전원|부하)/);let sd=null;const acc={S:[],L:[]};
+          ps.forEach(p=>{if(p==='전원')sd='S';else if(p==='부하')sd='L';else if(sd)acc[sd].push(...rng(p));});
+          ['S','L'].forEach(k2=>{if(acc[k2].length){R[k2]=Math.min(cap,acc[k2].length);Q[k2]=Math.max(...acc[k2]);}});
+          if(!hasS&&/부하\s*측?/.test(m)&&!tch.length)R.S=0;}
+        else{const r=rng(top);if(r.length){const k2=ten?(/전원\s*측/.test(m)&&!/부하\s*측/.test(m)?'S':/부하\s*측/.test(m)&&!/전원\s*측/.test(m)?'L':'both'):'S';
+          const rr=Math.min(cap,r.length),qq=Math.max(...r);
+          if(k2==='both'){R.S=R.S||rr;R.L=R.L||rr;Q.S=Q.L=qq;}else{R[k2]=R[k2]||rr;Q[k2]=qq;}}}}
+      // 메모가 없으면 합계 ÷ (3상 × 련 수)
+      const nr=ten?(R.S+R.L):R.S;
+      if(n>0&&nr>0){['S','L'].forEach(k2=>{if(R[k2]&&!Q[k2]&&n%(3*nr)===0)Q[k2]=n/(3*nr);});}
+      const sides=ten?['S','L']:['S'];
+      sides.forEach(k2=>{const nm=`#${k} ${ten?(k2==='S'?'전원':'부하'):'현수'}`;
+        if(R[k2]&&R[k2]!==(+d['ren'+k+k2]||0))add(nm+' 애자련',d['ren'+k+k2]?d['ren'+k+k2]+'련':'없음',R[k2]+'련',()=>{d['ren'+k+k2]=R[k2];});
+        if(Q[k2]&&Q[k2]!==(+d['insQ'+k+k2]||0))add(nm+' 련당 애자',d['insQ'+k+k2]?d['insQ'+k+k2]+'개':'없음',Q[k2]+'개',()=>{d['insQ'+k+k2]=Q[k2];});});
+      if(!ten&&(d['ren'+k+'L']||d['insQ'+k+'L']))add(`#${k} 부하 애자련`,'있음','지움 (현수)',()=>{delete d['ren'+k+'L'];delete d['insQ'+k+'L'];});
+      // v21.64: 지지애자 — 련형의 내장 기호 사이 세로선 수 (=I= 1련 · =II= 2련 · =III= 3련) · 메모 '지지: … 상단 전원 1-9번 …'
+      {const mf=((t.cm||{})[c+1]||'')+'\n'+((t.cm||{})[c]||''), sb=mf.split(/지지\s*[:：]/)[1]||'';
+        let sr=0;if(tch.length){const inner=y.replace(/[〓=＝≡―─ㅡ]/g,'');sr=Math.min(3,(inner.match(/[│|lIｌ]/g)||[]).length+2*(inner.match(/[∥Ⅱ]/g)||[]).length+3*(inner.match(/Ⅲ/g)||[]).length);}
+        const hm=mf.match(/(\d)\s*련\s*지지/);if(!sr&&hm)sr=Math.min(3,+hm[1]);
+        const sq={};const st=(sb.split(/상단/)[1]||'').split(/중단|하단/)[0];
+        if(st){const ps=st.split(/(전원|중앙|부하)/);let cur=null;const acc={S:[],C:[],L:[]},free=[];
+          ps.forEach(p=>{if(p==='전원')cur='S';else if(p==='중앙')cur='C';else if(p==='부하')cur='L';else{const r=rng(p);if(cur)acc[cur].push(...r);else free.push(...r);}});
+          ['S','C','L'].forEach(k2=>{if(acc[k2].length)sq[k2]=Math.max(...acc[k2]);});
+          if(free.length&&!Object.keys(sq).length){if(!sr)sr=Math.min(3,free.length);const ord=sr===1?['C']:sr===2?['S','L']:['S','C','L'];ord.forEach((k2,ii)=>{if(free[ii]!=null)sq[k2]=free[ii];else if(free.length)sq[k2]=free[0];});}}
+        if(sr&&sr!==(+d['supR'+k]||0))add(`#${k} 지지애자`,d['supR'+k]?d['supR'+k]+'련':'없음',sr+'련',()=>{d['supR'+k]=sr;d.sup=d.sup||{};d.sup.insulator=true;d.sup.insulator_year=true;});
+        Object.keys(sq).forEach(k2=>{if(sq[k2]!==(+d['supQ'+k+k2]||0))add(`#${k} 지지 ${({S:'전원',C:'중앙',L:'부하'})[k2]}`,d['supQ'+k+k2]?d['supQ'+k+k2]+'개':'없음',sq[k2]+'개',()=>{d['supQ'+k+k2]=sq[k2];});});}
+      const lbl=n>0?`합계 ${n}개`:'';
+      if(lbl&&lbl!==d['insD'+k])add(`#${k} 애자 합계`,d['insD'+k]||'없음',lbl,()=>{d['insD'+k]=lbl;delete d['insQ'+k];delete d['ren'+k];});}
+    if(ty&&!/^x$/i.test(ty)&&ty!==d['insT'+k])add(`#${k} 련형`,d['insT'+k]||'없음',ty,()=>{d['insT'+k]=ty;});});
+  // 아킹혼·링 #1/#2 (전원·부하) → 피뢰기 칸이 있으면 그 자리는 피뢰기
+  const A={};
+  if(C.arc>0)[0,1].forEach(i=>{const x=lgT(v(C.arc+i)).replace(/\s/g,'');if(!x||/^x$/i.test(x))return;
+    if(/전/.test(x))A['arr'+(i+1)+'S']='아킹혼·링';if(/부/.test(x))A['arr'+(i+1)+'L']='아킹혼·링';});
+  if(C.arr>0)Object.assign(A,stdArr(v(C.arr),ctx.circ));
+  Object.keys(A).forEach(k=>{if(arrN(d[k])===A[k])return;const n=`#${k[3]} ${k[4]==='S'?'전원측':'부하측'}`;add(n,arrN(d[k])||'없음',A[k],()=>{d[k]=A[k];});});
+  // v21.50: 전력선 SB댐퍼 #1+#2 → 전력선 댐퍼 (전원·부하 반반)
+  // v21.52: 앱 수량은 '각 상마다' 개수 → 셀 메모 '부하측 각상 2개' 를 먼저 보고, 없으면 회선 합계 ÷ (3상 × 전원·부하)
+  if(C.sb1>0){let S=0,L=0,any=false;
+    [C.sb1,C.sb1+1].forEach(c=>{const n=lgNum(v(c)),m=(t.cm||{})[c]||'';if(!n&&!/각\s*상/.test(m))return;any=true;
+      const ms=m.match(/전원[^\n]*?각\s*상\s*(\d+)/),ml=m.match(/부하[^\n]*?각\s*상\s*(\d+)/),mg=m.match(/각\s*상\s*(\d+)/);
+      if(ms||ml){if(ms)S=Math.max(S,+ms[1]);if(ml)L=Math.max(L,+ml[1]);}
+      else if(mg){S=Math.max(S,+mg[1]);L=Math.max(L,+mg[1]);}
+      else if(n>0){const per=Math.max(1,Math.round(n/6));S=Math.max(S,per);L=Math.max(L,per);}});
+    if(any&&(S!==(+d.dmpPS||0)||L!==(+d.dmpPL||0)))add('전력선 댐퍼(각 상)',`전원 ${d.dmpPS||0}·부하 ${d.dmpPL||0}`,`전원 ${S}·부하 ${L}`,()=>{d.dmpPS=S;d.dmpPL=L;d.on_dmpP=S+L>0;});}
+  // v21.50: 가공지선 칸에 '베이트' → GW 배이트
+  if(C.sb2>0&&[0,1].some(i=>/베\s*이\s*트|bait/i.test(lgT(v(C.sb2+i))))&&d.gwKind!=='bait')
+    add('GW 댐퍼·배이트',d.gwKind==='bait'?'배이트':'댐퍼','배이트',()=>{d.gwKind='bait';d.on_dmpGW=true;});
+  // v21.50: 지목 → 철탑 밑 표시 (답·논 → 논 · 전·밭·과수원 → 밭 · 대지·도로·공장 → 도심지)
+  if(C.jm>0){const j=lgC(v(C.jm));const k=/^(답|논)/.test(j)?'paddy':/^(전|밭|과)/.test(j)?'field':/^(대|도로|공장|잡종|학교|주차)/.test(j)?'urban':null;
+    if(k&&d.land!==k){const nm=x=>({paddy:'논',field:'밭',urban:'도심지'})[x]||'없음';add('철탑 밑 표시',nm(d.land),nm(k)+` (지목 ${j})`,()=>{d.land=k;});}}
+  // 가공지선 SB댐퍼 (철탑 전체 개수 → 전원·부하 반반)
+  if(C.sb2>0){
+    const acc={GW:[0,0],OPGW:[0,0]};let any=false;   // v21.52: 셀 메모 '전원측 1개 / 부하측 2개' 를 먼저 씀
+    [0,1].forEach(i=>{const c=C.sb2+i,x=v(c),n=lgNum(x),m=(t.cm||{})[c]||'';if(String(x).trim()&&!/^x$/i.test(String(x).trim()))any=true;if(!n)return;
+      const ty=C.gwTy[i]||((i===0||gwOf(l,d)===1?l.gw1:l.gw2)==='OPGW'?'OPGW':'GW');
+      const ms=m.match(/전원[^\n\d]*(\d+)\s*개/),ml=m.match(/부하[^\n\d]*(\d+)\s*개/);
+      if(ms||ml){acc[ty][0]+=ms?+ms[1]:0;acc[ty][1]+=ml?+ml[1]:0;}else{acc[ty][0]+=Math.ceil(n/2);acc[ty][1]+=Math.floor(n/2);}});
+    if(any)[['GW','dmpGWS','dmpGWL','dmpGW'],['OPGW','dmpOPS','dmpOPL','dmpOP']].forEach(([ty,ks,kl,on])=>{
+      const [S,L]=acc[ty];if(!S&&!L)return;if(S===(+d[ks]||0)&&L===(+d[kl]||0))return;
+      add(ty+' 댐퍼',`전원 ${d[ks]||0}·부하 ${d[kl]||0}`,`전원 ${S}·부하 ${L}`,()=>{d[ks]=S;d[kl]=L;d['on_'+on]=true;});});
+  }
+  // 철탑도장: 항공 → 항공장애 도색 · 환경 → 친환경 녹색
+  const pt=lgC(v(C.paint));
+  if(/항공/.test(pt)&&d.av!==true) add('항공 도색','없음','있음',()=>{d.av=true;});
+  if(/환경/.test(pt)&&!d.green) add('친환경 녹색 도장','없음','있음',()=>{d.green=true;});
+  // 표시등 개수 → 항공장애등 있음
+  const lp=lgNum(v(C.lamp));
+  if(lp>0&&!d.lamp) add('항공장애등','없음',`있음 (표시등 ${lp}개)`,()=>{d.lamp=true;});
+  // 표시구: '적2/백1' (칸이 둘이면 #1·#2)
+  // v21.57: 엑셀 표시구는 그 줄의 '경간'(앞 철탑 → 이 철탑)에 달린 것 → 앱에서는 앞 철탑 카드의 '경간 앞→이 철탑' 항공구
+  if(C.balls.length){
+    const b={ball1R:0,ball1W:0,ball2R:0,ball2W:0};
+    C.balls.forEach((c,i)=>{const x=lgT(v(c));if(!x||/^x$/i.test(x))return;
+      const r=x.match(/(적|주황|주|빨|r)\s*\(?\s*(\d+)/i),w=x.match(/(백|흰|w)\s*\(?\s*(\d+)/i);
+      if(r||w){if(r)b['ball'+(i+1)+'R']+=+r[2];if(w)b['ball'+(i+1)+'W']+=+w[2];}else{const p=lgBall(x);if(p)b['ball'+(i+1)+p.color]+=p.n;}});
+    const tot=b.ball1R+b.ball1W+b.ball2R+b.ball2W;
+    const ix=l.towers.indexOf(d), tg=ctx.rev?(ix<l.towers.length-1?d:null):(ix>0?l.towers[ix-1]:null), nx=tg?l.towers[l.towers.indexOf(tg)+1]:null;
+    if(tg&&nx&&gwOf(l,tg)===1){b.ball1R+=b.ball2R;b.ball1W+=b.ball2W;b.ball2R=0;b.ball2W=0;}   // 가공지선 1조 구간은 한 줄에
+    if(!tot&&LG_CLR&&tg&&nx&&tg.ball&&!t.st) add(`🧹 항공구 지움 (경간 ${tg.label}→${nx.label} · 엑셀에 없음)`,`#1 적${tg.ball1R||0} 백${tg.ball1W||0} #2 적${tg.ball2R||0} 백${tg.ball2W||0}`,'없음',()=>{tg.ball=false;tg.ballN=0;tg.ball1R=tg.ball1W=tg.ball2R=tg.ball2W=0;});
+    if(tot&&tg&&nx&&(!tg.ball||!(tg.ballN>0)||!Object.keys(b).every(k=>(+tg[k]||0)===b[k])))
+      add(`항공구 (경간 ${tg.label}→${nx.label})`,tg.ball?`#1 적${tg.ball1R||0} 백${tg.ball1W||0} #2 적${tg.ball2R||0} 백${tg.ball2W||0}`:'없음',`#1 적${b.ball1R} 백${b.ball1W} #2 적${b.ball2R} 백${b.ball2W}`,()=>{Object.assign(tg,b);tg.ball=true;tg.ballN=tot;});
+  }
+  // 순시용 RFID TAG: 'A각/202382' → 모바일 태그 A각
+  const rf=lgT(v(C.rfid)).match(/^([A-D])\s*각/i);
+  if(rf){const k=rf[1].toUpperCase();if(!(d.mtag||[]).includes(k)) add('RFID 태그',(d.mtag||[]).join('·')||'없음',k+'각',()=>{d.mtag=[...new Set([...(d.mtag||[]),k])];});}
+  // 나머지 전부 → 📋 설비 대장
+  const o={'회선':'기별대장'};Object.keys(C.names).forEach(c=>{const x=lgT(row[c]);if(x)o[C.names[c]]=x;const m=(t.cm||{})[c];if(m)o[C.names[c]+' (메모)']=m;});
+  if(t.notes.length)o['메모']=t.notes.join(' / ');
+  const keep=[o];
+  if(Object.keys(o).length>1&&JSON.stringify(d.ledger&&d.ledger.rows)!==JSON.stringify(keep))
+    add('설비 대장 기록',d.ledger?'있음':'없음',`${Object.keys(o).length-1}칸`,()=>{d.ledger={rows:keep,sheet:t.sheet||'',at:Date.now()};});
+  return {ch,set};
+}
+// 애자 제작사·제작연월 시트 (번호·선로명·회선명·철탑번호·상·애자구분·애자규격·제작사/제작연월…)
+function insSheet(rows){
+  const h=rows.findIndex(INS_isHead);if(h<0)return {towers:[],title:''};
+  const hr=rows[h].map(lgC),ix=k=>hr.indexOf(k);
+  const cL=ix('선로명'),cC=ix('회선명'),cT=ix('철탑번호'),cP=ix('상'),cK=ix('애자구분'),cS=ix('애자규격');
+  const h2=(rows[h+2]||[]).map(lgC), cIn=hr.findIndex(x=>/^내측/.test(x)), cOut=hr.indexOf('외측');
+  let cEnd=hr.findIndex((x,i)=>i>Math.max(cIn,cOut)&&x&&x!=='외측');if(cEnd<0)cEnd=999;
+  const secs=[['내측',cIn,cOut>0?cOut:cEnd],['외측',cOut,cEnd]].filter(x=>x[1]>0&&x[2]>x[1]);
+  const xtra=['애자재질','애자제작사','제작일','설치일','애자수','내염종류'].map(k=>[k,ix(k)]).filter(x=>x[1]>0);
+  const map=new Map();let title='';
+  for(let r=h+1;r<rows.length;r++){const row=rows[r]||[];const tv=row[cT];
+    if(tv===''||tv==null)continue;
+    if(typeof tv==='number'&&Math.abs(tv-Math.round(tv))>1e-6)continue;   // 0.01 · 16.99 = S/T
+    const lab=lgLab(tv);if(!/^\d/.test(lab))continue;
+    if(!title&&cL>=0)title=lgT(row[cL]);
+    if(!map.has(lab))map.set(lab,{label:lab,rows:new Map()});
+    const T=map.get(lab),cn=lgT(row[cC]),circ=(cn.match(/#\s*\d+\s*$/)||[cn])[0].replace(/\s/g,'');
+    if(!T.rows.has(circ))T.rows.set(circ,{});
+    const key=`${lgT(row[cP])} ${lgT(row[cK])}`.trim();
+    const parts=[];
+    secs.forEach(([nm,a,b])=>{const mk={};for(let c=a;c<b;c++){if(h2[c]!=='제작사')continue;const m=lgT(row[c]),y=h2[c+1]==='제작연월'?lgT(row[c+1]):'';if(!m&&!y)continue;const k=[m,y].filter(Boolean).join(' ');mk[k]=(mk[k]||0)+1;}
+      const t=Object.entries(mk).map(([k,n])=>n>1?`${k} ×${n}`:k).join(', ');if(t)parts.push(nm+' '+t);});
+    xtra.forEach(([k,c])=>{const x=lgT(row[c]);if(x)parts.push(k==='애자수'?x+'개':k==='설치일'?'설치 '+x:k==='제작일'?'제작 '+x:x);});
+    const sp=lgT(row[cS]),s=[...new Set(parts)].filter(x=>x!==sp).join(' · ');
+    const val=[lgT(row[cS]),s].filter(Boolean).join(' · ');
+    const o=T.rows.get(circ);o[key]=o[key]?(o[key].split(' | ').includes(val)?o[key]:o[key]+' | '+val):val;
+  }
+  return {title,towers:[...map.values()].map(t=>({label:t.label,rows:[...t.rows.entries()].map(([c,o])=>Object.assign({'회선':c},o))}))};
+}
+function insTower(d,t){
+  const ch=[],set=[];
+  if(t.rows.length&&JSON.stringify(d.insul&&d.insul.rows)!==JSON.stringify(t.rows)){
+    ch.push(`애자 제작사·연월 ${d.insul?'있음':'없음'} → ${t.rows.reduce((a,o)=>a+Object.keys(o).length-1,0)}칸`);
+    set.push(()=>{d.insul={rows:t.rows,sheet:t.sheet||'',at:Date.now()};});}
+  return {ch,set};
+}
+function lgParse(wb,sheetRows){   // sheetRows: {시트이름: rows}
+  const out=[], unmatched=[], noLine=[], overlap=[], mapped=[], stdSrc=new Map();
+  let LGMAP={};try{LGMAP=JSON.parse(lsGet('tower3d-lgmap')||'{}')||{};}catch(e){}
+  const push=(l,d,r,sn)=>{if(!r.ch.length)return;const prev=out.find(o=>o.d===d);if(prev){prev.ch.push(...r.ch);prev.set.push(...r.set);}else out.push({l,d,ch:r.ch.slice(),set:r.set.slice(),sheet:sn});};
+  for(const sn in sheetRows){
+    const rows=sheetRows[sn];
+    const kind=rows.some(STD_isHead)?'std':rows.some(INS_isHead)?'ins':rows.some(LG_isHead)?'lg':null;
+    if(!kind) continue;
+    if(LGMAP[sn]==='skip'||/작성\s*(방법|예시)|^sheet\d*$/i.test(sn.trim())) continue;   // 작성 예시·빈 시트는 안 넣음
+    const P=kind==='std'?stdSheet(rows,(LG_CM||{})[sn]):kind==='ins'?insSheet(rows):null;
+    const title=P?P.title:String((rows[0]||[])[0]||'').split(/\s{2,}|#/)[0];
+    const keys=[lgNorm(sn),lgNorm(title)].filter(x=>x.length>=3);
+    let l=LGMAP[sn]?lines.find(x=>x.id===LGMAP[sn]):null;   // v21.46: 직접 고른 선로
+    if(l)mapped.push(`${sn.trim()} → ${LN(l)}`);
+    if(!l) l=lines.find(x=>keys.includes(lgNorm(x.name)));
+    if(!l){const c=lines.filter(x=>{const n=lgNorm(x.name);return n.length>=3&&keys.some(k=>k.includes(n)||n.includes(k));});if(c.length===1)l=c[0];}
+    if(!l){noLine.push(sn);continue;}
+    const byLab=new Map(l.towers.map(d=>[labKey(d.label),d]));
+    const ts=kind==='lg'?lgSheet(rows):P.towers, miss=[]; ts.forEach(t=>t.sheet=sn);
+    let ctx={};
+    if(kind==='std'){   // 엑셀 순서가 앱과 같은 방향인지 (경간·좌우 방향에 씀)
+      const ix=t=>{const d=byLab.get(labKey(t.label));return d?l.towers.indexOf(d):-1;};let fw=0,bw=0;
+      for(let i=1;i<ts.length;i++){const a=ix(ts[i-1]),b=ix(ts[i]);if(a<0||b<0)continue;if(b===a+1)fw++;else if(a===b+1)bw++;}
+      ctx={rev:bw>fw,circ:P.C.circ};
+      // 경간: 엑셀은 '앞 철탑 → 이 철탑' 거리
+      for(let i=1;i<ts.length;i++){const a=ix(ts[i-1]),b=ix(ts[i]),sp=lgNum(ts[i].row[P.C.span]);if(a<0||b<0||!(sp>0))continue;
+        const tg=b===a+1?l.towers[a]:a===b+1?l.towers[b]:null;if(!tg)continue;{const s0=stdSrc.get(tg);if(s0&&s0!==sn)continue;}
+        if(Math.abs((+tg.span||0)-sp)>0.5){const nx=l.towers[l.towers.indexOf(tg)+1];
+          push(l,tg,{ch:[`경간(→${nx?nx.label:''}) ${tg.span>0?tg.span+'m':'자동'} → ${sp}m`],set:[()=>{tg.span=sp;tg.spanSrc='manual';}]},sn);}}
+    }
+    const ov=[];
+    ts.forEach(t=>{const d=byLab.get(labKey(t.label));if(!d){if(labKey(t.label))miss.push(t.label);return;}
+      if(kind==='std'){const s0=stdSrc.get(d);if(s0&&s0!==sn){ov.push(t.label);return;}stdSrc.set(d,sn);}   // v21.56: 다른 시트가 이미 넣은 철탑은 건너뜀
+      push(l,d,kind==='std'?stdTower(l,d,t,P.C,ctx):kind==='ins'?insTower(d,t):lgTower(l,d,t),sn);});
+    if(ov.length) overlap.push(`${sn.trim()} → ${LN(l)}: 다른 시트와 번호가 겹쳐 안 넣음 (No.${ov.slice(0,8).join(', ')}${ov.length>8?' …':''})`);
+    if(miss.length) unmatched.push(`${sn}: 앱에 없는 번호 ${miss.slice(0,8).join(', ')}${miss.length>8?' …':''}`);
+  }
+  return {out,unmatched,noLine,overlap,mapped};
+}
+
+// ── v21.66: ⚡ 고장점 표시 — 계전기 고장점 표정 거리(km)를 넣으면 그 지점 경간을 3D에 빨갛게 ──
+//   선로마다: No.1 쪽 변전소(ssA)·끝 번호 쪽 변전소(ssB), 변전소~첫/끝 철탑 거리(지중·인출, ugA/ugB km)
+let FAULT=null;   // {lineId, pts:[{ss,km,d}], err(km)}
+const ssDef=l=>{const n=stripTL(l.name).replace(/#\s*\d+/g,'').split(/\s*[-–~]\s*/);return [(l.ssA||n[0]||'').trim(),(l.ssB||n[n.length-1]||'').trim()];};
+const ssKey=s=>String(s||'').replace(/\s|S\/S|SS|변전소|발전소|개폐소|S\.S/gi,'');
+// v21.69: 철탑마다 'A쪽(No.1 쪽) 변전소에서의 거리' — 기별대장 엑셀의 누계경간이 있으면 그걸 씀
+//   (앱 선로가 중간 번호부터만 있어도 변전소부터 거리가 맞음) · 없으면 앱 경간을 차례로 더함 + 지중·인출 길이
+const cumOfD=d=>{if(d.cumM>0)return +d.cumM;const r=d.ledger&&d.ledger.rows&&d.ledger.rows[0];if(!r)return null;const k=Object.keys(r).find(x=>/누계/.test(x)&&!/메모/.test(x));const v=k?lgNum(r[k]):0;return v>0?v:null;};
+function faultInfo(l){
+  const n=l.towers.length,rel=[0];for(let i=0;i<n-1;i++){const d=l.towers[i];rel.push(rel[i]+(d.span>0?+d.span:defSpan(i,l.seed)));}
+  const uA=(+l.ugA||0)*1000,uB=(+l.ugB||0)*1000,v=l.towers.map(cumOfD),K=v.map((x,i)=>x!=null?i:-1).filter(i=>i>=0);
+  let P,src='경간';
+  if(K.length>=2&&v[K[K.length-1]]!==v[K[0]]){
+    const inc=v[K[K.length-1]]>v[K[0]],sg=inc?1:-1;
+    // 모르는 철탑은 가까운 아는 철탑 + 앱 경간
+    const f=v.map((x,i)=>{if(x!=null)return x;let j=K.reduce((a,k)=>Math.abs(k-i)<Math.abs(a-i)?k:a,K[0]);return v[j]+sg*(rel[i]-rel[j]);});
+    if(inc){P=f.map(x=>x+uA);src='엑셀 누계';}
+    else{const Q=f.map(x=>x+uB),T=Q[0]+uA;P=Q.map(x=>T-x);src='엑셀 누계(끝 쪽부터)';}
+  }else P=rel.map(x=>x+uA);
+  return {P,total:P[n-1]+uB,src};
+}
+const faultSpans=l=>faultInfo(l).P;
+// 변전소 기준 km → A쪽 변전소에서의 거리 m
+function faultD(l,end,km){const F=faultInfo(l);return end==='A'?km*1000:F.total-km*1000;}
+function faultWhere(l,d){const cum=faultSpans(l),n=cum.length;
+  if(d<cum[0])return {txt:`${ssDef(l)[0]} S/S ~ ${NO(l.towers[0].label)} 사이 (${NO(l.towers[0].label)}에서 ${Math.round(cum[0]-d)}m 전)`,i:-1};
+  if(d>cum[n-1])return {txt:`${NO(l.towers[n-1].label)} ~ ${ssDef(l)[1]} S/S 사이 (${NO(l.towers[n-1].label)}에서 ${Math.round(d-cum[n-1])}m 뒤)`,i:n-1};
+  let i=0;while(i<n-2&&cum[i+1]<d)i++;const a=d-cum[i],b=cum[i+1]-d;
+  return {i,u:(cum[i+1]-cum[i])?a/(cum[i+1]-cum[i]):0,txt:`${NO(l.towers[i].label)} → ${NO(l.towers[i+1].label)} 경간 · ${NO(l.towers[i].label)}에서 ${Math.round(a)}m (${NO(l.towers[i+1].label)}까지 ${Math.round(b)}m)`};}
+function faultRangeTxt(l,d0,d1){const cum=faultSpans(l),n=cum.length;const ix=d=>{let i=0;while(i<n-1&&cum[i+1]<d)i++;return Math.max(0,Math.min(n-1,i));};
+  const a=ix(Math.max(cum[0],d0)),b=Math.min(n-1,ix(Math.max(cum[0],d1))+1);return `${NO(l.towers[a].label)} ~ ${NO(l.towers[b].label)}`;}
+function faultRedraw(){
+  if(!FAULT||ALL||!world||!cur()||cur().id!==FAULT.lineId)return;
+  const l=cur(),cum=faultSpans(l),n=cum.length;if(n<2||towers.length!==n)return;
+  const P=d=>{d=Math.max(cum[0],Math.min(cum[n-1],d));let i=0;while(i<n-2&&cum[i+1]<d)i++;const u=(cum[i+1]-cum[i])?(d-cum[i])/(cum[i+1]-cum[i]):0,A=towers[i],B=towers[i+1];
+    return new T.Vector3(A.x+(B.x-A.x)*u,(A.y+A.H*.78)+((B.y+B.H*.78)-(A.y+A.H*.78))*u-Math.sin(Math.PI*u)*(cum[i+1]-cum[i])*.02,A.z+(B.z-A.z)*u);};
+  const g=new T.Group(),red=new T.MeshBasicMaterial({color:0xff2a2a,transparent:true,opacity:.95,depthTest:false}),band=new T.MeshBasicMaterial({color:0xff3b3b,transparent:true,opacity:.5,depthTest:false});
+  const tube=(a,b,r,mat)=>{const v=b.clone().sub(a),len=v.length();if(len<.1)return;const m=new T.Mesh(new T.CylinderGeometry(r,r,len,8,1,true),mat);m.position.copy(a).addScaledVector(v,.5);m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),v.normalize());m.renderOrder=9;g.add(m);};
+  const lab=(txt,p)=>{const c=document.createElement('canvas'),x=c.getContext('2d');c.width=512;c.height=96;x.fillStyle='rgba(200,20,20,.92)';x.fillRect(0,0,512,96);x.fillStyle='#fff';x.font='bold 44px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(txt,256,50);
+    const s=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(c),depthTest:false,sizeAttenuation:false}));s.scale.set(.2,.0375,1);/* v21.70: 화면에서 늘 같은 크기 */s.position.copy(p);s.renderOrder=11;g.add(s);};
+  const e=(FAULT.err||0)*1000;
+  FAULT.pts.forEach((f,ii)=>{
+    // 오차 범위: 전선 높이를 따라 빨간 띠
+    if(e>0){let prev=null;for(let d=f.d-e;d<=f.d+e+1;d+=Math.max(10,e/20)){const q=P(d);if(prev)tube(prev,q,1.4,band);prev=q;}}
+    const p=P(f.d),gy=p.y-(towers[Math.max(0,Math.min(n-1,faultWhere(l,f.d).i))].H||40)*.78;
+    tube(new T.Vector3(p.x,gy,p.z),new T.Vector3(p.x,p.y+120,p.z),2.2,red);
+    const s=new T.Mesh(new T.SphereGeometry(9,16,12),red);s.position.copy(p);s.renderOrder=10;g.add(s);
+    const out=f.d<cum[0]||f.d>cum[n-1];
+    lab(`${f.amb?'❓':'⚡'} ${f.ss} ${f.km}km${out?' (범위 밖)':''}`,new T.Vector3(p.x,p.y+60+ii*12,p.z));
+  });
+  world.add(g);
+}
+function faultBox(){
+  let b=document.getElementById('faultBox');
+  if(!FAULT){if(b)b.remove();return;}
+  const l=lines.find(x=>x.id===FAULT.lineId);if(!l){FAULT=null;if(b)b.remove();return;}
+  if(!b){b=document.createElement('div');b.id='faultBox';b.className='lot3';b.style.top='auto';b.style.bottom='calc(150px + env(safe-area-inset-bottom,0px))';document.body.appendChild(b);
+    b.addEventListener('click',ev=>{const x=ev.target.closest('[data-fb]');if(!x)return;
+      if(x.dataset.fb==='clear'){FAULT=null;faultBox();build();}
+      if(x.dataset.fb==='fly')faultFly();
+      if(x.dataset.fb==='edit')openFault();
+      if(x.dataset.fb==='swap'&&FAULT){const L=lines.find(y=>y.id===FAULT.lineId);if(!L)return;const [a,b]=ssDef(L);L.ssA=b;L.ssB=a;[L.ugA,L.ugB]=[L.ugB,L.ugA];if(L.ugA==null)delete L.ugA;if(L.ugB==null)delete L.ugB;
+        FAULT.pts.forEach(p=>{if(p.amb){p.ss=p.end==='A'?b:a;}else{p.end=p.end==='A'?'B':'A';}p.d=faultD(L,p.end,p.km);});if(canEdit())save();build();faultBox();say(`${NO(L.towers[0].label).replace(/<[^>]+>/g,'')} 쪽 = ${b} S/S, 끝 쪽 = ${a} S/S 로 바꿨어요`);}});}
+  const e=FAULT.err||0,rows=FAULT.pts.map(f=>`<div class="lotr"><b>${f.amb?'❓ ':''}${esc(f.ss)} S/S ${f.km}km${f.amb?' 기준이면':''}</b> → ${esc(faultWhere(l,f.d).txt.replace(/<[^>]+>/g,''))}${e?`<br>오차 ±${e}km 범위: ${esc(faultRangeTxt(l,f.d-e*1000,f.d+e*1000).replace(/<[^>]+>/g,''))}`:''}</div>`).join('');
+  const two=FAULT.pts.length===2&&!FAULT.pts[0].amb;let both='';
+  if(two){const [p,q]=FAULT.pts,F=faultInfo(l),sum=(p.km+q.km)*1000,gap=sum-F.total,near=p.km<=q.km?p:q;
+    both=Math.abs(gap)>Math.max(800,sum*.05)
+      ?`<div class="lotw">양쪽 거리 합 ${(sum/1000).toFixed(2)}km ≠ 앱 선로 길이 ${(F.total/1000).toFixed(2)}km (${gap>0?'앱에 없는 구간 '+(gap/1000).toFixed(1)+'km — 지중·인출 km에 넣으면 맞아요':'앱 경간이 실제보다 김'}) · 가까운 ${esc(near.ss)} 쪽 값(${near.km}km)이 더 정확해요</div>`
+      :`<div class="lotw">양쪽 표정 차이 ${Math.round(Math.abs(p.d-q.d))}m · 두 지점 사이가 유력</div>`;}
+  b.innerHTML=`<button type="button" class="lot3x" data-fb="clear" aria-label="고장점 지우기">×</button><div class="lotpop"><span class="lotj">⚡ 고장점 · ${esc(LN(l))}</span>${rows}${both}${faultInfo(l).src==='경간'?`<div class="lotw">💡 이 선로 기별대장 엑셀(누계경간·구간)을 📥 엑셀로 고치기로 넣으면 방향·거리가 정확해져요</div>`:''}<span class="lotll">거리 기준: ${faultInfo(l).src}${l.ugA||l.ugB?` · 지중·인출 ${l.ugA||0}/${l.ugB||0}km`:''}</span>
+    <div style="display:flex;gap:6px;margin-top:6px"><button class="ghost" type="button" data-fb="fly">📍 가 보기</button><button class="ghost" type="button" data-fb="edit">✏ 고치기</button><button class="ghost" type="button" data-fb="swap" title="No.1 쪽·끝 쪽 변전소를 서로 바꿈">⇄ 변전소</button><button class="ghost" type="button" data-fb="clear">지우기</button></div></div>`;
+}
+function faultFly(){if(!FAULT)return;const l=cur();if(!l||l.id!==FAULT.lineId)return;const fp=FAULT.pts.length===2&&!FAULT.pts[0].amb?(FAULT.pts[0].km<=FAULT.pts[1].km?FAULT.pts[0]:FAULT.pts[1]):FAULT.pts[0];const w=faultWhere(l,fp.d),i=Math.max(0,Math.min(towers.length-1,w.i));const t=towers[i],t2=towers[Math.min(towers.length-1,i+1)];if(!t)return;const tg=new T.Vector3((t.x+t2.x)/2,(t.y+t2.y)/2+t.H*.6,(t.z+t2.z)/2),D=Math.max(550,(FAULT.err||0)*1400);
+  const hx=t2.x-t.x,hz=t2.z-t.z,hl=Math.hypot(hx,hz)||1;flyTo(new T.Vector3(tg.x-hz/hl*D*.9,tg.y+D*.6,tg.z+hx/hl*D*.9),tg);}
+// 메시지 읽기: 고장선로 · '○○S/S … 17.5km'
+function faultParse(txt){
+  const r={line:null,ss:[],km:[]};const s=String(txt||'');
+  const m=s.match(/고장\s*선로\s*[:：]\s*([^\n(]+)/);const nm=m?m[1]:'';
+  if(nm){const k=lgNorm(nm);let best=null,bs=0;lines.forEach(l=>{const n=lgNorm(l.name);if(!n)return;const sc=n===k?3:(k.includes(n)||n.includes(k))?2:0;if(sc>bs){bs=sc;best=l;}});r.line=best;r.name=nm.trim();}
+  // v21.68: '고장선로 :' 가 없어도 글 안에 있는 선로 이름으로 (예: 345kv 가나-다라#1t/l) — #1·#2 까지 맞으면 우선
+  if(!r.line){const all=lgNorm(s.replace(/\n/g,' '));let best=null,bs=0;lines.forEach(l=>{const n=lgNorm(l.name),b=lgNorm(String(l.name).replace(/#\s*\d+/g,''));
+      const sc=n&&n.length>=4&&all.includes(n)?n.length+100:b&&b.length>=4&&all.includes(b)?b.length:0;if(sc>bs){bs=sc;best=l;}});
+    if(best){r.line=best;r.name=LN(best);}}
+  [...s.matchAll(/([가-힣A-Za-z]{1,8})\s*(?:S\/S|SS|S\.S|변전소|개폐소|발전소)/gi)].forEach(x=>{if(!r.ss.includes(x[1]))r.ss.push(x[1]);});
+  // 줄마다: 그 줄의 '○○S/S' + 'N.Nkm' (154kV 같은 숫자는 km가 아니라 안 읽음)
+  // v21.75: 'OO S/S 측 : 87 C-N' 다음 줄들의 'F: 6.75km / S: 5.82km' 는 바로 위 변전소 값으로
+  let lastSS='';
+  s.split(/\n/).forEach(ln=>{const sm0=ln.match(/([가-힣A-Za-z]{1,8})\s*(?:S\/S|SS|S\.S|PP|변전소|개폐소|발전소)/i);if(sm0)lastSS=sm0[1];
+    const k=[...ln.matchAll(/(\d+(?:\.\d+)?)\s*(?:km|㎞|키로|킬로)/gi)];if(!k.length)return;
+    const sm=sm0||(lastSS?[,lastSS]:null);
+    k.forEach(x=>{const before=ln.slice(0,x.index),m2=[...before.matchAll(/([가-힣A-Za-z]{1,8})\s*(?:S\/S|SS|S\.S|변전소|개폐소|발전소)/gi)].pop(),ry=(before.match(/(\d{2})\s*ry\s*\(?\s*$/i)||[])[1];
+      r.km.push({ss:(m2||sm||[,''])[1],km:+x[1],ry});});});
+  return r;
+}
+function openFault(pre){
+  seqModal((bx,close)=>{
+    bx.append(el('p',null,'⚡ 고장점 표시'));
+    bx.append(el('p','note','계전기 고장점 표정 거리(km)를 넣으면 그 지점 경간을 3D에 빨갛게 표시해요. 모의훈련·고장 메시지를 붙여 넣으면 선로·변전소·거리를 읽어요.'));
+    const ta=document.createElement('textarea');ta.rows=3;ta.placeholder='메시지 붙여넣기 (선택) — 예: 고장선로 : 154kV 대동-매리#1T/L … 매리S/S 17.5km';ta.style.cssText='width:100%;font:14px var(--ui);padding:8px;border-radius:8px;border:1px solid var(--line,#ccc)';bx.append(ta);
+    const sel=document.createElement('select');sel.style.cssText='width:100%;margin-top:8px';lines.forEach(l=>{const o=document.createElement('option');o.value=l.id;o.textContent=LN(l);sel.append(o);});
+    sel.value=(FAULT&&FAULT.lineId)||(cur()&&cur().id)||lines[0].id;bx.append(sel);
+    const f=el('div');bx.append(f);
+    const inp=(ph,v,w)=>{const i=document.createElement('input');i.type=ph==='km'?'number':'text';if(ph==='km'){i.inputMode='decimal';i.step='0.01';i.min='0';}i.placeholder=ph;i.value=v==null?'':v;i.style.cssText=`width:${w||'100%'}`;return i;};
+    let A,B,UA,UB,KA,KB,AMB=null,ERR=FAULT?FAULT.err:0.5,ambOn=!!(FAULT&&FAULT.pts.some(p=>p.amb));
+    const draw=()=>{const l=lines.find(x=>x.id===sel.value);const [a,b]=ssDef(l);f.innerHTML='';
+      const row=(lbl,...xs)=>{const r=el('div');r.style.cssText='display:grid;grid-template-columns:96px 1fr 1fr;gap:6px;align-items:center;margin-top:6px';r.append(el('span','lb',lbl),...xs);f.append(r);};
+      A=inp('변전소',a);B=inp('변전소',b);UA=inp('km',l.ugA);UB=inp('km',l.ugB);
+      const old=FAULT&&FAULT.lineId===l.id?FAULT.pts:[];KA=inp('km',(old.find(p=>p.end==='A')||{}).km);KB=inp('km',(old.find(p=>p.end==='B')||{}).km);
+      const hd=el('div');hd.style.cssText='display:grid;grid-template-columns:96px 1fr 1fr;gap:6px;margin-top:8px;font-size:12px';hd.append(el('span'),el('span','lb',`${NO(l.towers[0].label)} 쪽`.replace(/<[^>]+>/g,'')),el('span','lb',`${NO(l.towers[l.towers.length-1].label)} 쪽`.replace(/<[^>]+>/g,'')));f.append(hd);
+      row('변전소',A,B);row('지중·인출 km',UA,UB);row('표정 거리 km',KA,KB);
+      f.append(el('p','note','지중·인출 km = 변전소에서 앱의 첫(끝) 철탑까지 거리 (지중 케이블·인출, 앱에 없는 철탑 구간). 엑셀 누계경간이 있으면 그걸 써요. 거리는 한쪽만 넣어도 돼요.'));
+      {const lb=document.createElement('label');lb.className='check';AMB=document.createElement('input');AMB.type='checkbox';AMB.checked=ambOn;AMB.onchange=()=>{ambOn=AMB.checked;};
+        lb.append(AMB,document.createTextNode(' 어느 변전소에서 잰 거리인지 모름 → 한쪽 거리를 양쪽 기준으로 둘 다 표시'));f.append(lb);}
+      const er=el('div');er.innerHTML=`<span class="lb">오차 범위</span>`+segHTML('data-ferr',[0,0.3,0.5,1,2],ERR,v=>v?'±'+v+'km':'없음');f.append(er);
+      er.querySelectorAll('[data-ferr]').forEach(x=>x.onclick=()=>{ERR=+x.getAttribute('data-ferr');er.querySelectorAll('[data-ferr]').forEach(y=>y.setAttribute('aria-pressed',String(y===x)));});
+    };
+    sel.onchange=draw;draw();
+    const rd=el('button','ghost','📄 메시지 읽기');rd.type='button';
+    rd.onclick=()=>{const r=faultParse(ta.value);if(r.line){sel.value=r.line.id;draw();}else if(r.name)say(`'${r.name}' 선로를 앱에서 못 찾았어요. 선로를 직접 고르세요.`);
+      const l=lines.find(x=>x.id===sel.value),[a,b]=ssDef(l);
+      if(r.ss.length>=2&&!l.ssA&&!l.ssB){const ia=r.ss.findIndex(x=>ssKey(x)===ssKey(a)),ib=r.ss.findIndex(x=>ssKey(x)===ssKey(b));if(ia<0&&ib<0){A.value=r.ss[0];B.value=r.ss[1];}}
+      // v21.75: 변전소 이름은 '고리' ≒ '고리NP' 처럼 앞부분만 맞아도 · 한 변전소에 값이 여럿(First·Second)이면 첫 값
+      const same=(a,b)=>{a=ssKey(a);b=ssKey(b);return !!a&&!!b&&(a===b||a.includes(b)||b.includes(a));};
+      KA.value='';KB.value='';let used=null;const extra=[];
+      r.km.forEach(k=>{const tg=same(k.ss,A.value)?KA:same(k.ss,B.value)?KB:(!k.ss&&!KA.value?KA:null);if(!tg)return;if(tg.value===''){tg.value=k.km;if(!k.ss)used=k;}else extra.push(k);});
+      const nm=k=>(k.ry?k.ry+'Ry ':'')+(k.ss?k.ss+' ':'')+k.km+'km';
+            say(r.km.length?`${r.line?LN(r.line)+' · ':''}거리 ${r.km.map(nm).join(', ')} 를 읽었어요.${extra.length?` 같은 변전소 두 번째 값(${extra.map(nm).join(', ')})은 참고로만 — 첫 값을 넣었어요.`:''}${used&&!used.ss?` 변전소 이름이 없어 선로 이름 앞쪽 ${A.value} S/S(${NO(l.towers[0].label).replace(/<[^>]+>/g,'')} 쪽)에서 잰 거리로 넣었어요.`:''}`:'메시지에 km 거리가 없어요. 거리를 직접 넣어 주세요.',true);};
+    const go=el('button','primary','📍 표시');go.type='button';
+    go.onclick=()=>{const l=lines.find(x=>x.id===sel.value);
+      const pts=[];[['A',A,KA],['B',B,KB]].forEach(([end,s,k])=>{const km=parseFloat(k.value);if(km>=0&&k.value!=='')pts.push({end,ss:s.value.trim()||(end==='A'?'기점':'종점'),km});});
+      if(!pts.length){say('표정 거리(km)를 넣어 주세요.');return;}
+      if(ambOn&&pts.length===1){const p0=pts[0];pts.length=0;pts.push({end:'A',ss:A.value.trim()||'기점',km:p0.km,amb:1},{end:'B',ss:B.value.trim()||'종점',km:p0.km,amb:1});}
+      // 선로에 변전소 이름·지중 길이 저장 (고칠 수 있는 사람만)
+      const ua=parseFloat(UA.value),ub=parseFloat(UB.value),[a0,b0]=ssDef(l);
+      if(canEdit()){let ch=false;const setK=(k,v)=>{if((l[k]??'')!==(v??'')){if(v===''||v==null||Number.isNaN(v))delete l[k];else l[k]=v;ch=true;}};
+        if(A.value.trim()!==a0)setK('ssA',A.value.trim());if(B.value.trim()!==b0)setK('ssB',B.value.trim());setK('ugA',ua>0?ua:'');setK('ugB',ub>0?ub:'');if(ch)save();}
+      else{l.ugA=ua>0?ua:undefined;l.ugB=ub>0?ub:undefined;}
+      FAULT={lineId:l.id,err:ERR,pts:pts.map(p=>({...p,d:faultD(l,p.end,p.km)}))};
+      close();if(curId!==l.id){curId=l.id;lineSel.value=l.id;lsSet('tower3d-cur',curId);selT=null;card.hidden=true;}
+      build();faultBox();setTimeout(faultFly,60);};
+    const cl=el('button','ghost','닫기');cl.type='button';cl.onclick=close;
+    const bar=el('div');bar.style.cssText='display:flex;gap:6px;flex-wrap:wrap;margin-top:10px';bar.append(rd,go,cl);
+    if(FAULT){const x=el('button','ghost','고장점 지우기');x.type='button';x.onclick=()=>{FAULT=null;faultBox();close();build();};bar.append(x);}
+    bx.append(bar);
+    if(pre){ta.value=pre;rd.onclick();}
+  });
+}
+gid('faultBtn').addEventListener('click',()=>openFault());
+
+gid('xlInBtn').addEventListener('click',()=>{
+  if(!canEdit()){say(RO_MSG);return;}
+  const l=ALL?null:cur(); xlLine=l&&l.towers?l.id:'*'; xlIn.value=''; xlIn.click();   // 설비 대장(여러 선로)은 전체 보기에서도 됨
+});
+// v21.58: 엑셀 적용 전 모습을 휴대폰에 저장 → [↩ 엑셀 되돌리기]
+function lgSnap(ls){const o={at:Date.now(),lines:ls.map(l=>JSON.parse(JSON.stringify(l)))};lsSet('tower3d-lgundo',JSON.stringify(o));undoPaint();}
+function undoPaint(){const b=gid('xlUndoBtn');if(!b)return;let o=null;try{o=JSON.parse(lsGet('tower3d-lgundo')||'null');}catch(e){}b.hidden=!(o&&o.lines&&o.lines.length);}
+gid('xlUndoBtn').addEventListener('click',()=>{
+  if(!canEdit()){say(RO_MSG);return;}
+  let o=null;try{o=JSON.parse(lsGet('tower3d-lgundo')||'null');}catch(e){}if(!o||!o.lines)return;
+  const t=new Date(o.at), nm=o.lines.map(x=>LN(x)).join(', ');
+  if(!confirm(`${t.getMonth()+1}/${t.getDate()} ${t.getHours()}:${String(t.getMinutes()).padStart(2,'0')} 엑셀 적용 전으로 되돌릴까요?\n${nm}\n(그 뒤에 이 선로에서 고친 것도 같이 되돌아가요)`))return;
+  o.lines.forEach(sv=>{const i=lines.findIndex(x=>x.id===sv.id);if(i>=0)lines[i]=normalize(sv)||sv;});
+  lsSet('tower3d-lgundo','');undoPaint();save();build();if(selT&&!card.hidden)renderCard();say('엑셀 적용 전으로 되돌렸어요');
+});
+undoPaint();
+function lgPreview(SR){
+  say('설비 대장 읽는 중…',true);
+  const {out,unmatched,noLine,overlap,mapped}=lgParse(null,SR);
+  document.getElementById('toast').hidden=true;
+  const byL=new Map();out.forEach(o=>{if(!byL.has(o.l))byL.set(o.l,[]);byL.get(o.l).push(o);});
+  seqModal((bx,close)=>{
+    bx.append(el('p',null,'📥 설비 대장으로 고치기'));
+    bx.append(el('p','note','경간·수평각·형식·높이(하단)·현수/내장·지지애자·피뢰기/아킹혼·전력선 댐퍼·GW/OPGW 댐퍼(배이트)·지목(논·밭·도심지)·철탑도장(항공·친환경)·항공구·항공장애등·피뢰기/아킹혼·RFID를 읽고, 나머지 칸과 셀 메모(스페이서·스리브·애자 종류·특기사항·애자 제작사 등)는 📋 설비 대장에 넣어요. 댐퍼는 셀 메모의 “전원측·부하측 각상 N개”를 먼저 봐요. 빈칸·X는 앱 값을 지우지 않아요.'));
+    {const lb=document.createElement('label');lb.className='check';const c=document.createElement('input');c.type='checkbox';c.checked=LG_CLR;
+      c.onchange=()=>{LG_CLR=c.checked;close();lgPreview(SR);};lb.append(c,document.createTextNode('🧹 엑셀에 없는 항공구는 지우기 (예전에 엉뚱한 경간에 들어간 것 정리)'));bx.append(lb);}
+    if(!out.length) bx.append(el('p','note','바뀔 내용이 없어요.'));
+    else bx.append(el('p','note',`선로 ${byL.size}개 · 철탑 ${out.length}기 · ${out.reduce((a,o)=>a+o.ch.length,0)}곳이 바뀌어요. 선로를 눌러 자세히 보고 [적용]을 누르세요.`));
+    const ol=el('div','sq-list'), pick=new Set(byL.keys());
+    // v21.47: 선로마다 체크 — 한 선로만 고르기도 됨 (선로 하나를 열어 둔 상태면 그 선로만 체크된 채로 시작)
+    // v21.49: 처음엔 바뀌는 선로 전부 체크 · [전체 선택/해제] 버튼
+    const allB=el('button','ghost','☑ 전체 해제');allB.type='button';allB.onclick=()=>{const on=pick.size<byL.size;pick.clear();if(on)byL.forEach((_,l)=>pick.add(l));ol.querySelectorAll('summary input[type=checkbox]').forEach((c,i)=>c.checked=on);allB.textContent=on?'☑ 전체 해제':'☐ 전체 선택';okUpd();};
+    if(byL.size>1)bx.append(allB);
+    [...byL.entries()].forEach(([l,arr])=>{
+      arr.sort((a,b)=>l.towers.indexOf(a.d)-l.towers.indexOf(b.d));
+      const det=document.createElement('details');const sm=document.createElement('summary');
+      const cb=document.createElement('input');cb.type='checkbox';cb.checked=pick.has(l);cb.style.marginRight='6px';
+      cb.onclick=e=>e.stopPropagation();cb.onchange=()=>{if(cb.checked)pick.add(l);else pick.delete(l);okUpd();};
+      sm.append(cb,document.createTextNode(`${LN(l)} · ${arr.length}기`));det.append(sm);
+      arr.slice(0,400).forEach(o=>det.append(el('div','sq-row',`No.${o.d.label} · `+o.ch.join(' · '))));
+      ol.append(det);
+    });
+    bx.append(ol);
+    if(noLine.length){   // v21.46: 이름이 안 맞는 시트는 직접 선로를 골라 줌 (다음부터 기억)
+      bx.append(el('p','err',`앱 선로를 못 찾은 시트 ${noLine.length}개 · 맞는 선로를 고르면 바로 다시 읽어요 (다음부터 기억)`));
+      const u=el('div','sq-list');
+      const opts='<option value="">— 선로 고르기 —</option><option value="skip">이 시트는 안 넣음</option>'+[...lines].sort((a,b)=>(b.kv-a.kv)||String(a.name).localeCompare(b.name,'ko')).map(x=>`<option value="${x.id}">${x.kv}kV ${esc(LN(x))}</option>`).join('');
+      noLine.forEach(sn=>{const row=el('div','sq-row');row.append(document.createTextNode(sn+' → '));const sel=document.createElement('select');sel.innerHTML=opts;sel.style.maxWidth='100%';
+        sel.onchange=()=>{if(!sel.value)return;let M={};try{M=JSON.parse(lsGet('tower3d-lgmap')||'{}')||{};}catch(e){}M[sn]=sel.value;lsSet('tower3d-lgmap',JSON.stringify(M));close();lgPreview(SR);};
+        row.append(sel);u.append(row);});
+      bx.append(u);
+    }
+    if(overlap.length){bx.append(el('p','err','⚠ 같은 선로에 여러 시트가 겹쳐요 (병가 구간 등). 먼저 읽은 시트만 넣었어요:'));const u=el('div','sq-list');overlap.forEach(x=>u.append(el('div','sq-row',x)));bx.append(u);}
+    if(mapped.length){bx.append(el('p','note','직접 고른 시트 → 선로: '+mapped.join(' · ')));const rb=el('button','ghost','↺ 직접 고른 연결 지우고 다시 읽기');rb.type='button';
+      rb.onclick=()=>{let M={};try{M=JSON.parse(lsGet('tower3d-lgmap')||'{}')||{};}catch(e){}Object.keys(SR).forEach(k=>delete M[k]);lsSet('tower3d-lgmap',JSON.stringify(M));close();lgPreview(SR);};bx.append(rb);}
+    if(unmatched.length){bx.append(el('p','err','앱에 없는 철탑 번호 (넣지 않음):'));const u=el('div','sq-list');unmatched.forEach(x=>u.append(el('div','sq-row',x)));bx.append(u);}
+    let okUpd=()=>{};
+    if(out.length){const ok=el('button','primary','적용');ok.type='button';
+      okUpd=()=>{const n=out.filter(o=>pick.has(o.l)).length;ok.textContent=pick.size?`체크한 선로 ${pick.size}개 · 철탑 ${n}기 적용`:'선로를 체크하세요';ok.disabled=!pick.size;};okUpd();
+      ok.onclick=()=>{const sel=out.filter(o=>pick.has(o.l));if(!sel.length)return;lgSnap([...pick]);sel.forEach(o=>o.set.forEach(fn=>fn()));save();build();if(selT&&!card.hidden)renderCard();close();say(`설비 대장으로 선로 ${pick.size}개 · 철탑 ${sel.length}기를 고쳤어요`);};bx.append(ok);}
+    const no=el('button','ghost',out.length?'취소':'닫기');no.type='button';no.onclick=close;bx.append(no);
+  });
+}
+xlIn.addEventListener('change',async()=>{
+  const f=xlIn.files&&xlIn.files[0], lid=xlLine; xlLine=null; xlIn.value='';
+  if(!f||!lid) return;
+  try{await loadXLSX();}catch(e){say(e.message);return;}
+  let wb; try{wb=XLSX.read(await f.arrayBuffer(),{type:'array'});}catch(e){say('엑셀을 못 읽었어요: '+(e.message||e));return;}
+  // v21.44: 설비 대장 양식(장주도·회선…)이면 시트마다 선로를 찾아 한꺼번에
+  const SR={};wb.SheetNames.forEach(sn=>{SR[sn]=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:''});});
+  // v21.52: 셀 메모(주석)도 읽음 — 댐퍼 '각상 2개씩' 같은 설명이 메모에 있음
+  LG_CM={};wb.SheetNames.forEach(sn=>{const ws=wb.Sheets[sn];if(!ws||!ws['!ref'])return;const R=XLSX.utils.decode_range(ws['!ref']);const M={};
+    Object.keys(ws).forEach(k=>{if(k[0]==='!')return;const c=ws[k];if(!c||!c.c||!c.c.length)return;try{const a=XLSX.utils.decode_cell(k);
+      const t=[].concat(c.c).filter(Boolean).map(x=>String(x.t||x.h||'').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'')).join('\n').replace(/^\s*[^\n:]{0,20}:\s*/,'').trim();if(!t)return;(M[a.r-R.s.r]=M[a.r-R.s.r]||{})[a.c-R.s.c]=t;}catch(_){}});   // v21.69: .xls 메모가 이상해도 엑셀은 읽음
+    LG_CM[sn]=M;});
+  if(Object.values(SR).some(LG_any)){lgPreview(SR);return;}   // v21.48: 표준 기별대장·애자 제작사 시트도
+  const l=lines.find(x=>x.id===lid); if(!l){say('이 엑셀은 선로 하나씩 넣는 양식이에요. 위에서 선로를 고른 뒤 다시 하세요.');return;}
+  const byLab=new Map(l.towers.map(d=>[labKey(d.label),d]));
+  const ln=xlKey(LN(l)).replace(/t\/l$/,''), changes=[], miss=new Set(), used=[];
+  let sheets=0;
+  for(const sn of wb.SheetNames){
+    const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:''});
+    const fc=xlFindCols(rows); if(!fc) continue; sheets++;
+    const m=fc.m; used.push(sn+': '+Object.keys(m).filter(k=>k!=='no'&&k!=='line').map(k=>({form:'철탑형',h:'높이',ten:'현수/내장',span:'경간',lat:'위도',lng:'경도',ll:'좌표',cir:'회선수',gw:'가공지선'})[k]).join('·'));
+    for(let r=fc.hr+1;r<rows.length;r++){
+      const row=rows[r]; if(!row) continue;
+      if(m.line!=null&&!xlEmpty(row[m.line])){const rl=xlKey(row[m.line]).replace(/t\/l$/,'');if(rl&&ln&&!rl.includes(ln)&&!ln.includes(rl))continue;}
+      const raw=row[m.no]; if(xlEmpty(raw)) continue;
+      const key=labKey(raw); if(!key) continue;
+      const d=byLab.get(key); if(!d){miss.add(String(raw).trim());continue;}
+      const ch=[], set={};
+      const add=(lab,from,to,fn)=>{ch.push(`${lab} ${from===''||from==null?'(빈칸)':from} → ${to}`);set[lab]=fn;};
+      if(m.form!=null&&!xlEmpty(row[m.form])){const v=stripForm(row[m.form]);if(v&&v!==stripForm(d.form))add('철탑형',d.form?FORM(d):'',v+'형',()=>{d.form=v;});}
+      if(m.h!=null&&!xlEmpty(row[m.h])){const v=xlNum(row[m.h]);if(v>=10&&v<=250&&v!==+d.h)add('높이',d.h>0?d.h+'m':'',v+'m',()=>{d.h=v;});}
+      if(m.ten!=null&&!xlEmpty(row[m.ten])&&!/자동/.test(String(row[m.ten]))){const t=String(row[m.ten]);const v=/내장/.test(t)?true:/현수/.test(t)?false:null;
+        if(v!=null&&d.type!==v)add('현수/내장',d.type==null?'자동':d.type?'내장':'현수',v?'내장':'현수',()=>{d.type=v;});}
+      if(m.span!=null&&!xlEmpty(row[m.span])){const v=xlNum(row[m.span]);if(v>=30&&v<=3000&&v!==+d.span)add('경간',d.span>0?d.span+'m':'',v+'m',()=>{d.span=v;d.spanSrc='manual';});}
+      let la=NaN,lo=NaN;
+      if(m.lat!=null&&m.lng!=null){la=xlNum(row[m.lat]);lo=xlNum(row[m.lng]);}
+      else if(m.ll!=null){const t=String(row[m.ll]).match(/(-?\d+\.\d+)\s*[, ]\s*(-?\d+\.\d+)/);if(t){la=+t[1];lo=+t[2];}}
+      if(la>30&&la<40&&lo>124&&lo<132){const g=[+la.toFixed(6),+lo.toFixed(6)];if(!d.gps||Math.abs(d.gps[0]-g[0])>1e-6||Math.abs(d.gps[1]-g[1])>1e-6)
+        add('위치',d.gps?d.gps[0].toFixed(5)+','+d.gps[1].toFixed(5):'',g[0].toFixed(5)+','+g[1].toFixed(5),()=>{d.gps=g;d.gpsN=0;d.gpsSrc='input';});}
+      if(m.cir!=null&&!xlEmpty(row[m.cir])){const v=xlNum(row[m.cir]);if([2,4,6].includes(v)&&v!==cirOf(l,d))add('회선수',cirOf(l,d)+'회선',v+'회선',()=>{if(v===l.circuits)delete d.cir;else d.cir=v;});}
+      if(m.gw!=null&&!xlEmpty(row[m.gw])){const v=xlNum(row[m.gw]);if((v===1||v===2)&&v!==gwOf(l,d))add('가공지선',gwOf(l,d)+'조',v+'조',()=>{if(v===l.gw)delete d.gwN;else d.gwN=v;});}
+      if(ch.length){const prev=changes.find(c=>c.d===d);if(prev){Object.assign(prev.set,set);prev.ch.push(...ch);}else changes.push({d,ch,set});}
+    }
+  }
+  if(!sheets){seqModal((bx,close)=>{bx.append(el('p',null,'엑셀에서 철탑 표를 못 찾았어요'),el('p','note','첫 줄(또는 위쪽 25줄 안)에 "철탑번호"(또는 No·번호·호수)와 "높이·철탑형·현수/내장·경간·위도/경도·회선수" 중 하나 이상의 제목이 있어야 해요. 파일을 보내 주시면 양식에 맞춰 드릴게요.'));const ok=el('button','primary','확인');ok.type='button';ok.onclick=close;bx.append(ok);});return;}
+  changes.sort((a,b)=>l.towers.indexOf(a.d)-l.towers.indexOf(b.d));
+  seqModal((bx,close)=>{
+    bx.append(el('p',null,`📥 ${l.name} · 엑셀로 고치기`));
+    bx.append(el('p','note','읽은 칸 · '+used.join(' / ')));
+    if(!changes.length) bx.append(el('p','note','바뀔 내용이 없어요 (엑셀과 앱 값이 같거나 빈칸이에요).'));
+    else{
+      bx.append(el('p','note',`철탑 ${changes.length}기 · ${changes.reduce((a,c)=>a+c.ch.length,0)}곳이 바뀌어요. 확인하고 [적용]을 누르세요.`));
+      const ol=el('div','sq-list');
+      changes.slice(0,300).forEach(c=>ol.append(el('div','sq-row',`No.${c.d.label} · `+c.ch.join(' · '))));
+      if(changes.length>300) ol.append(el('div','sq-row',`… 외 ${changes.length-300}기`));
+      bx.append(ol);
+    }
+    if(miss.size) bx.append(el('p','err',`이 선로에 없는 철탑 번호 ${miss.size}개: `+[...miss].slice(0,15).join(', ')+(miss.size>15?' …':'')));
+    if(changes.length){const ok=el('button','primary','적용'); ok.type='button';
+      ok.onclick=()=>{changes.forEach(c=>Object.values(c.set).forEach(fn=>fn()));save();build();if(selT&&!card.hidden)renderCard();close();say(`엑셀로 철탑 ${changes.length}기를 고쳤어요`);};
+      bx.append(ok);}
+    const no=el('button','ghost',changes.length?'취소':'닫기'); no.type='button'; no.onclick=close; bx.append(no);
+  });
+});
 gid('zipBtn').addEventListener('click',async()=>{
   if(!AS) return say('서버에 연결되지 않았어요.');
   const l=cur(), mine=photos.filter(p=>p.lineId===l.id&&p.path);
@@ -4172,7 +5159,7 @@ gid('sync')&&gid('sync').addEventListener('click',()=>{if(!cloudReady)return;syn
   const hasGps0=lines.some(l=>l.towers.filter(d=>d.gps&&d.gps.length===2).length>=2);
   if(hasGps0)openAll(true); else {build(); refit(true);}   // v21.25: 처음부터 전체 선로로 (1개 선로가 잠깐 보였다 바뀌지 않게)
   syncState('busy','불러오는 중…'); pqLoad();
-  if(!sb){syncState('err',!SUPABASE_URL?'서버 주소가 비어 있음 · index.html에 Supabase 주소·키를 넣어 주세요':'서버 연결 도구를 못 불러옴 · 이 기기에만 저장');return;}
+  if(!sb){syncState('err','서버 연결 도구를 못 불러옴 · 이 기기에만 저장');return;}
   let first=true, connecting=false, after=false;
   const hasGpsLine=()=>lines.some(l=>l.towers.filter(d=>d.gps&&d.gps.length===2).length>=2);
   // v21.23: 전화가 안 터져도 휴대폰에 저장된 자료로 열고, 연결되면 자동으로 서버와 맞춤
@@ -4189,7 +5176,7 @@ gid('sync')&&gid('sync').addEventListener('click',()=>{if(!cloudReady)return;syn
         lines=rows.map(r=>{const d=normalize(r.data);d.id=r.id;serverHash[r.id]=JSON.stringify(d);serverStamp[r.id]=r.updated_at;
           // 연결 안 될 때 이 기기에서 고친 선로는 이 기기 것을 살려서 서버에 올림
           const L0=loc[r.id], j0=L0&&JSON.stringify(L0);
-          if(L0&&baseH[r.id]&&strHash(j0)!==baseH[r.id]&&j0!==serverHash[r.id]){keptLocal.push(L0);return L0;}
+          if(L0&&baseH[r.id]&&strHash(j0)!==baseH[r.id]&&j0!==serverHash[r.id]&&canon(L0)!==canon(d)){keptLocal.push(L0);return L0;}   // v21.67: 내용이 같으면(키 순서만 다르면) 서버 것
           return d;});
         lines.sort((a,b)=>String(a.name).localeCompare(String(b.name),'ko',{numeric:true}));
         const lastCur=lsGet('tower3d-cur'); if(lastCur&&lines.find(l=>l.id===lastCur)) curId=lastCur;
@@ -4203,7 +5190,9 @@ gid('sync')&&gid('sync').addEventListener('click',()=>{if(!cloudReady)return;syn
       writeCache();
       if(localOnly.length&&rows.length){localOnly.forEach(l=>{if(!lines.find(x=>x.id===l.id))lines.push(l);});rebuildSoon();}
       if(!rows.length||localOnly.length||keptLocal.length) await flush();
-      if(keptLocal.length)say('📶 연결됐어요 · 연결 안 될 때 고친 내용('+keptLocal.map(l=>LN(l)).join(', ')+')을 서버에 올렸어요',true);
+      if(keptLocal.length){const ok=keptLocal.filter(l=>!FLUSH_FAIL.includes(l.id)&&serverHash[l.id]===JSON.stringify(l)),bad=keptLocal.filter(l=>!ok.includes(l));
+        if(ok.length)say('📶 연결됐어요 · 연결 안 될 때 고친 내용('+ok.map(l=>LN(l)).join(', ')+')을 서버에 올렸어요',true);
+        if(bad.length)setTimeout(()=>say('⚠ 서버에 못 올린 선로: '+bad.map(l=>LN(l)).join(', ')+' · 휴대폰에는 저장돼 있고 다시 올려 볼게요',true),ok.length?4500:0);}
       else if(!first)say('📶 연결됐어요 · 서버와 맞췄어요');
       lsSet('tower3d-mig','1');
       gid('zipBtn').hidden=false;
@@ -4248,9 +5237,20 @@ const v=new T.Vector3(); let last=performance.now();
 function show(el,on){if(el._on!==on){el._on=on;el.style.visibility=on?'visible':'hidden';}}
 function proj(x,y,z,w,h){v.set(x,y,z).project(camera);if(!(v.z<1&&v.x>-1.1&&v.x<1.1&&v.y>-1.1&&v.y<1.1))return null;return [Math.round((v.x+1)/2*w),Math.round((1-v.y)/2*h)];}
 function put(el,p,dy){el.style.transform=`translate3d(${p[0]}px,${p[1]+(dy||0)}px,0) translate(-50%,-100%)`;}
+// v21.41: 화면이 멈춰 있을 땐 그리기를 줄여 버벅임·발열을 줄임 (움직이거나 만지면 바로 60프레임)
+let busyT=performance.now(), lastDraw=0, lastTags=0; const camSig=[0,0,0,0,0,0,0];
+const kick=()=>{busyT=performance.now();};
+['pointerdown','pointermove','wheel','touchstart','touchmove','keydown'].forEach(ev=>window.addEventListener(ev,kick,{passive:true}));
+window.addEventListener('resize',kick);
+function camMoved(){const p=camera.position,q=camera.quaternion,a=[p.x,p.y,p.z,q.x,q.y,q.z,q.w];let m=false;for(let i=0;i<7;i++){if(Math.abs(a[i]-camSig[i])>(i<3?0.01:1e-5))m=true;camSig[i]=a[i];}return m;}
 function loop(now){
   if(!ledgerEl.hidden){last=now;requestAnimationFrame(loop);return;}
   const dt=Math.min(.05,(now-last)/1000); last=now;
+  if(anim||play) busyT=now;
+  if(now-busyT>900){   // 멈춰 있음: 4번/초만 그림 (깜빡이는 항공장애등이 있으면 10번/초)
+    if(now-lastDraw<(strobes.length?100:250)){requestAnimationFrame(loop);return;}
+  }
+  lastDraw=now;
   if(anim){
     const u=Math.min(1,(now-anim.start)/anim.dur), e=u<.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2;
     camera.position.lerpVectors(anim.p0,anim.p1,e); controls.target.lerpVectors(anim.t0,anim.t1,e);
@@ -4278,8 +5278,9 @@ function loop(now){
     pBar.style.width=(play.d/pathInfo.total*100)+'%';
   }
   if(strobes.length){const hi=reduceMotion||(now%1000)<140, mid=reduceMotion||(now%1500)<750;const low=reduceMotion||(now%2000)<1000;strobes.forEach(s=>{const on=s.kind==='high'?hi:s.kind==='mid'?mid:low;s.m.visible=on;s.glow.visible=on;});}
-  controls.update(); renderer.render(scene,camera);
-  if(showTags){
+  controls.update(); if(camMoved()) busyT=now; renderer.render(scene,camera);
+  const idle=now-busyT>900;
+  if(showTags&&(!idle||now-lastTags>500)){lastTags=now;
     const w=host.clientWidth,h=host.clientHeight;
     // v20.9: 번호표가 화면에서 서로 겹치면 가까운 철탑 것만 보여 줌 (선택한 철탑은 항상)
     const GR=90, grid=new Map(), pad=3;
@@ -4305,7 +5306,7 @@ function loop(now){
     if(ALL)spans.forEach(s=>{const p=proj(s.x,s.y-8,s.z,w,h);const lineOf=s.line;
       s.tags.forEach((el,k)=>{if(!p||s._occ||(FOCUS&&lineOf&&lineOf!==FOCUS))show(el,false);else place(el,p,k*24);});});
     const cand=[];
-    towers.forEach(t=>{if(t===selT)return;if(t._occ||(ALL&&!onFocus(t))){hideT(t);return;}const p=proj(t.x,t.y+t.H+8,t.z,w,h);if(!p){hideT(t);return;}
+    towers.forEach(t=>{if(t===selT)return;if(t._occ||(ALL&&(!FOCUS||!onFocus(t)))){hideT(t);return;}/* v21.76: 전체 보기에서 멀리 볼 땐 선로 이름만 */const p=proj(t.x,t.y+t.H+8,t.z,w,h);if(!p){hideT(t);return;}
       const dx=t.x-camera.position.x,dy=t.y-camera.position.y,dz=t.z-camera.position.z;cand.push([dx*dx+dy*dy+dz*dz,t,p]);});
     cand.sort((a,b)=>a[0]-b[0]);
     cand.forEach(([d2,t,p])=>{
