@@ -391,7 +391,9 @@ body.split .ledger{left:auto;width:var(--pw);border-left:2px solid var(--accent)
   </header>
 
   <aside class="card panel" id="card" hidden aria-live="polite"></aside>
-  <div id="mapOv" hidden><div class="mbar"><button class="btn" id="mapClose" type="button">◀ 3D로</button><b id="mapTitle" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">순시 지도</b><button class="btn" id="mapGo" type="button" style="background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700">🥾 순시 시작</button><button class="btn" id="mapPos" type="button">📌 위치</button><button class="btn" id="mapMe" type="button">📍</button><button class="btn" id="mapSetBtn" type="button" aria-label="지도 설정">⚙</button></div>
+  <div id="mapOv" hidden><div class="mbar"><button class="btn" id="mapClose" type="button">◀ 3D로</button><b id="mapTitle" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">순시 지도</b><button class="btn" id="mapGo" type="button" style="background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700">🥾 순시 시작</button><button class="btn" id="mapPos" type="button">📌 위치</button><button class="btn" id="mapMe" type="button">📍</button><button class="btn" id="mapGpx" type="button" title="GPX 경로 불러오기·관리">📥 GPX</button><button class="btn" id="mapSetBtn" type="button" aria-label="지도 설정">⚙</button></div>
+  <div id="gpxPanel" hidden style="padding:10px;border-bottom:1px solid var(--line);display:grid;gap:8px;background:var(--surface);max-height:45vh;overflow:auto"></div>
+  <input type="file" id="gpxFile" accept=".gpx,application/gpx+xml,text/xml,application/xml" multiple hidden>
   <div id="mapSet" hidden style="padding:10px;border-bottom:1px solid var(--line);display:grid;gap:8px;background:var(--surface)"></div>
   <div id="mapNote" class="note" hidden style="margin:0;padding:6px 10px;background:#fff3cd;color:#6b4e00;border:0"></div>
   <div id="posBar" hidden style="padding:8px 10px;border-bottom:1px solid var(--line);display:grid;gap:6px;background:#fff8e1"><div class="row2" style="align-items:center;grid-template-columns:auto 1fr"><span class="lb">찍을 철탑</span><select id="posSel"></select></div><div class="note" id="posMsg" style="margin:0;font-size:12.5px">위성 지도에서 철탑이 보이는 곳을 누르세요. 찍은 표시는 끌어서 옮길 수 있어요.</div><div style="display:flex;gap:6px"><button class="btn" type="button" id="posPrev">◀ 이전</button><button class="btn" type="button" id="posNext">다음 ▶</button><button class="btn" type="button" id="posDel">위치 지우기</button><button class="primary" type="button" id="posEnd" style="margin-left:auto">완료</button></div></div>
@@ -2892,7 +2894,12 @@ async function openMap(){
   });
   // 위치가 있는 철탑끼리 선로를 이어서 표시
   {const gp=l.towers.filter(d=>d.gps).map(d=>d.gps);if(gp.length>1)MP.line(mapLayer,gp,{color:'#f5b301',weight:2,opacity:.7,dash:true});}
-  (l.patrols||[]).forEach(r=>{if(r.trk&&r.trk.length>1){MP.line(mapLayer,r.trk,{color:'#7e57c2',weight:3,opacity:.8,dash:true},'순시 기록 '+esc(r.date)+'<br>'+kmT((r.walk||0)+(r.car||0)));r.trk.forEach(p=>all.push(p));}});
+  (l.patrols||[]).forEach(r=>{if(r.trk&&r.trk.length>1){
+    if(r.gpx){const c=r.color||'#7e57c2',nm=esc(r.name||'GPX 경로'),km=kmT(r.m||0);
+      MP.line(mapLayer,r.trk,{color:c,weight:4,opacity:.9},'<b>'+nm+'</b><br>'+km+(r.date?' · '+esc(r.date):''));
+      MP.label(mapLayer,r.trk[Math.floor(r.trk.length/2)],'<div class="tlab" style="background:'+c+'">'+nm+'</div>',{pop:'<b>'+nm+'</b><br>'+km+'<br><button data-gpxdel="'+esc(r.id)+'">🗑 경로 삭제</button>'});}
+    else MP.line(mapLayer,r.trk,{color:'#7e57c2',weight:3,opacity:.8,dash:true},'순시 기록 '+esc(r.date)+'<br>'+kmT((r.walk||0)+(r.car||0)));
+    r.trk.forEach(p=>all.push(p));}});
   mapLive();
   if(GP&&GP.trk)GP.trk.forEach(p=>all.push(p));
   if(GP&&GP.pos)all.push(GP.pos);
@@ -2968,7 +2975,7 @@ function mapLive(){
   if(GP&&GP.trk.length)MP.dot(liveLayer,GP.trk[0],{r:5,fill:'#2e7d4f'});
   if(GP&&GP.pos){MP.dot(liveLayer,GP.pos,{r:8,w:3,fill:'#c0392b'});if(mapFollow){if(MP.zoom()<15)MP.view(GP.pos,17);else MP.pan(GP.pos);}}
 }
-function mapPopClick(e){const lb=e.target.closest('[data-lot]');if(lb){lotBtn(lb);return;}const b=e.target.closest('[data-ms]');if(!b||GP)return;if(MP)MP.closePop();gpsStart(b.dataset.ms,b.dataset.ms==='하차'?b.dataset.md:+b.dataset.md);}
+function mapPopClick(e){const lb=e.target.closest('[data-lot]');if(lb){lotBtn(lb);return;}const gd=e.target.closest('[data-gpxdel]');if(gd){if(MP)MP.closePop();gpxDelete(gd.dataset.gpxdel);return;}const b=e.target.closest('[data-ms]');if(!b||GP)return;if(MP)MP.closePop();gpsStart(b.dataset.ms,b.dataset.ms==='하차'?b.dataset.md:+b.dataset.md);}
 document.getElementById('mapClose').addEventListener('click',()=>{if(posMode){posMode=false;document.getElementById('posBar').hidden=true;if(MP)MP.clear(posLayer);posLayer=null;}document.getElementById('mapSet').hidden=true;document.getElementById('mapOv').hidden=true;mapOn=false;try{if(ALL)buildAll();else build();}catch(e){}const r=document.getElementById('rail');r.insertBefore(gpsBar,r.querySelector('.tools'));});
 document.getElementById('mapBtn').addEventListener('click',()=>openMap());
 document.getElementById('mapBox').addEventListener('click',mapPopClick);
@@ -3005,6 +3012,49 @@ function mapSetDraw(){
   if(dl)dl.onclick=async()=>{try{localStorage.removeItem('tower3d-kakao-key');}catch(e){}mapSetDraw();await openMap();};
   box.querySelector('#kkClose').onclick=()=>{box.hidden=true;};
 }
+/* ---------- GPX 경로 불러오기 (선로별 저장 · 지도에만 표시) ---------- */
+const GPX_COL=['#e53935','#8e24aa','#00897b','#f4511e','#3949ab','#6d4c41','#039be5','#7cb342'];
+function gpxDist(t){let m=0;for(let i=1;i<t.length;i++){const R=6371000,r=Math.PI/180,dy=(t[i][0]-t[i-1][0])*r,dx=(t[i][1]-t[i-1][1])*r*Math.cos((t[i][0]+t[i-1][0])/2*r);m+=R*Math.hypot(dx,dy);}return m;}
+function gpxParse(txt,fname){
+  const doc=new DOMParser().parseFromString(txt,'application/xml');
+  if(doc.querySelector('parsererror'))throw new Error('GPX 형식이 올바르지 않아요.');
+  const base=String(fname||'').replace(/\.gpx$/i,'')||'GPX 경로', out=[];
+  const pts=el=>[...el.getElementsByTagNameNS('*','trkpt'),...el.getElementsByTagNameNS('*','rtept')].map(e=>[parseFloat(e.getAttribute('lat')),parseFloat(e.getAttribute('lon'))]).filter(p=>isFinite(p[0])&&isFinite(p[1]));
+  const nm=e=>{const n=[...e.children].find(c=>c.localName==='name');return n&&n.textContent.trim();};
+  const items=[...doc.getElementsByTagNameNS('*','trk'),...doc.getElementsByTagNameNS('*','rte')];
+  items.forEach((e,i)=>{const p=pts(e);if(p.length>1)out.push({name:nm(e)||(items.length>1?base+' '+(i+1):base),trk:p});});
+  if(!out.length){const p=pts(doc);if(p.length>1)out.push({name:base,trk:p});}
+  return out;
+}
+function gpxPanelDraw(){
+  const box=document.getElementById('gpxPanel'),l=cur(); if(!l)return;
+  const list=(l.patrols||[]).filter(r=>r.gpx);
+  box.innerHTML='<div style="display:flex;gap:6px;align-items:center"><button class="primary" type="button" id="gpxAdd">📥 GPX 파일 불러오기</button><span class="note" style="margin:0;font-size:12.5px;flex:1">'+esc(LN(l))+' 선로에 저장돼요 · 지도에만 표시</span><button class="ghost" type="button" id="gpxClose">닫기</button></div>'
+   +(list.length?list.map(r=>'<div style="display:flex;gap:6px;align-items:center"><span style="width:12px;height:12px;border-radius:50%;background:'+(r.color||'#7e57c2')+';flex:none"></span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><b>'+esc(r.name||'GPX 경로')+'</b> <span style="color:#777;font-size:12px">'+kmT(r.m||0)+'</span></span><button class="btn" type="button" data-gpxren="'+esc(r.id)+'">✎ 이름</button><button class="btn" type="button" data-gpxdel="'+esc(r.id)+'">🗑</button></div>').join(''):'<div class="note" style="margin:0">불러온 GPX 경로가 없어요.</div>');
+  box.querySelector('#gpxAdd').onclick=()=>document.getElementById('gpxFile').click();
+  box.querySelector('#gpxClose').onclick=()=>{box.hidden=true;};
+}
+async function gpxImport(files){
+  const l=cur(); if(!l||!files.length)return; let n=0;
+  l.patrols=l.patrols||[];
+  for(const f of files){
+    try{
+      const rs=gpxParse(await f.text(),f.name);
+      if(!rs.length){say(f.name+': 경로(trkpt)를 찾지 못했어요.');continue;}
+      rs.forEach(r=>{const m=gpxDist(r.trk);
+        l.patrols.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),gpx:true,name:r.name,color:GPX_COL[l.patrols.filter(x=>x.gpx).length%GPX_COL.length],
+          date:gpsYmd(new Date()),m:Math.round(m),trk:gpsThin(r.trk,800).map(p=>[+p[0].toFixed(5),+p[1].toFixed(5)])});n++;});
+    }catch(e){say(f.name+': '+(e.message||'읽지 못했어요.'));}
+  }
+  if(n){save();say('GPX 경로 '+n+'개를 추가했어요.');await openMap();gpxPanelDraw();}
+}
+function gpxDelete(id){const l=cur(),r=l&&(l.patrols||[]).find(x=>x.id===id);if(!r||!confirm('"'+(r.name||'GPX 경로')+'" 경로를 삭제할까요?'))return;
+  l.patrols=l.patrols.filter(x=>x.id!==id);save();say('삭제했어요.');openMap();gpxPanelDraw();}
+function gpxRename(id){const l=cur(),r=l&&(l.patrols||[]).find(x=>x.id===id);if(!r)return;const v=prompt('경로 이름',r.name||'');if(v==null)return;
+  r.name=v.trim()||r.name;save();openMap();gpxPanelDraw();}
+document.getElementById('mapGpx').addEventListener('click',()=>{const b=document.getElementById('gpxPanel');b.hidden=!b.hidden;if(!b.hidden)gpxPanelDraw();});
+document.getElementById('gpxFile').addEventListener('change',e=>{const fs=[...e.target.files];e.target.value='';gpxImport(fs);});
+document.getElementById('gpxPanel').addEventListener('click',e=>{const d=e.target.closest('[data-gpxdel]'),r=e.target.closest('[data-gpxren]');if(d)gpxDelete(d.dataset.gpxdel);else if(r)gpxRename(r.dataset.gpxren);});
 document.getElementById('mapSetBtn').addEventListener('click',()=>{const b=document.getElementById('mapSet');b.hidden=!b.hidden;if(!b.hidden)mapSetDraw();});
 // 새로고침·화면 꺼짐으로 페이지가 다시 열려도 기록을 이어감
 try{const v=JSON.parse(lsGet(GPS_LIVE)||'null');if(v&&v.lineId&&v.to){GP=v;GP.watch=null;if(!GP.paused){GP.acc+=Math.max(0,((GP.lastT||GP.runFrom)-GP.runFrom)/1000);GP.paused=true;}gpsDraw();
