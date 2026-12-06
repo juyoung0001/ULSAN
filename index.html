@@ -72,6 +72,12 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
   font:600 11px/1 var(--mono);font-variant-numeric:tabular-nums;padding:3px 6px;
   background:var(--surface);color:var(--ink);border:1px solid var(--line);white-space:nowrap;border-radius:99px}
 .tag.ten{border-radius:2px;border:1.5px solid var(--ink)}
+/* v21.80: 전체 선로에서 4회선(주황)·6회선(빨강) 번호표 강조 */
+.tag.c4{border:2.5px solid #e8833a;background:#fff3e8;color:#1b2226;font-weight:700}
+.tag.c6{border:2.5px solid #d63a3a;background:#ffecec;color:#1b2226;font-weight:700}
+#multiBox button.mrow{display:block;width:100%;text-align:left;padding:8px 9px;margin:0 0 4px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--ink);font-size:13px;cursor:pointer;line-height:1.35;white-space:normal}
+#multiBox button.mrow:active{background:color-mix(in srgb,var(--ink) 10%,transparent)}
+#multiBox a.mlink{color:inherit;font-size:12px;text-decoration:underline;margin-left:6px;white-space:nowrap}
 .tag .angb{font-style:normal;font-size:10.5px;padding:2px 5px;margin-left:2px;border-radius:99px;background:#6d28d9;color:#fff;letter-spacing:-.2px}
 .tag.on .angb{background:#fff;color:#6d28d9}
 .tag.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
@@ -221,18 +227,6 @@ body.headmin .head h1{font-size:15px}
 #mapOv{position:fixed;inset:0;z-index:50;background:var(--bg,#fff);display:flex;flex-direction:column}
 #mapOv[hidden]{display:none}
 #mapOv .mbar{display:flex;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line)}
-#favBar{display:flex;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid var(--line);background:var(--surface);overflow-x:auto}
-#favBar .btn{font-size:12px;padding:6px 9px}
-#favStatus{font-size:11.5px;color:var(--muted);white-space:nowrap}
-.fav-marker{display:inline-flex;align-items:center;gap:5px;max-width:280px;cursor:pointer;white-space:nowrap}
-.fav-star{flex:0 0 25px;display:grid;place-items:center;width:25px;height:25px;border-radius:50%;background:#fff4c2;border:2px solid #e0a400;color:#d18a00;font:700 19px/1 Arial,sans-serif;text-shadow:0 1px 1px #fff;box-shadow:0 1px 5px rgba(0,0,0,.5);box-sizing:border-box}
-.fav-name{display:block;max-width:245px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:4px 7px;border:1px solid #d9a000;border-radius:5px;background:rgba(255,255,255,.96);color:#202020;font:700 12px/1.25 var(--ui);box-shadow:0 1px 4px rgba(0,0,0,.45)}
-.leaflet-div-icon:has(.fav-marker){background:transparent;border:0}
-.fav-pop{font:13px/1.45 var(--ui);color:#14213d;min-width:150px;max-width:230px;overflow-wrap:anywhere}
-.fav-pop b{font-size:14px}
-.fav-pop .fm{margin-top:3px;color:#555;font-size:12px}
-.fav-pop .fn{margin-top:4px;color:#8a5a00;font-size:12px}
-
 #mapBox{flex:1;position:relative}
 .kbar{position:absolute;left:8px;top:8px;z-index:10;display:flex;gap:4px}
 .kbar button{font:600 12.5px/1 var(--ui);padding:7px 9px;border-radius:6px;border:1px solid #9aa;background:#fff;color:#222;box-shadow:0 1px 3px rgba(0,0,0,.25)}
@@ -414,14 +408,6 @@ body.split .ledger{left:auto;width:var(--pw);border-left:2px solid var(--accent)
     <div class="row2" style="align-items:center"><span class="lb" style="min-width:64px">출발 위치</span><select id="mpCar" style="flex:1"><option value="1">🚗 차에서 내린 곳 → 이 철탑까지 걸어가서 시작</option><option value="0">이 철탑에서 바로 시작</option></select></div>
     <div class="row2" style="align-items:center"><span class="lb" style="min-width:64px">가는 방향</span><select id="mpDir" style="flex:1"><option value="1">번호 커지는 쪽 (No.5 → No.6)</option><option value="-1">번호 작아지는 쪽 (No.6 → No.5)</option></select></div>
     <div class="row2"><button class="primary" type="button" id="mpOk">▶ 출발</button><button class="ghost" type="button" id="mpNo">취소</button></div>
-  </div><div id="favBar">
-    <button class="btn" id="favToggle" type="button" aria-pressed="true">⭐ 내 지도 표시</button>
-    <button class="btn" id="favPublicToggle" type="button" hidden>🌐 전체 공개 ON</button>
-    <button class="btn" id="gpxMapToggle" type="button" aria-pressed="true">🟣 GPX 표시 중</button>
-    <button class="btn" id="favImportBtn" type="button">📥 JSON 가져오기</button>
-    <button class="btn" id="favClearBtn" type="button">지우기</button>
-    <span id="favStatus">즐겨찾기 파일을 가져오세요</span>
-    <input type="file" id="favFile" accept=".json,application/json,text/plain" hidden>
   </div><div id="mapBox"></div></div>
 
   <nav class="rail" id="rail">
@@ -1265,6 +1251,52 @@ function allBar(){
     document.body.appendChild(b);}
   return b;
 }
+/* ---------- v21.80: 4회선·6회선 철탑 위치 보기 (2회선은 제외) ----------
+   · 전체 선로 위쪽 띠의 [🔎 4·6회선 위치] → 4·6회선 철탑만 목록으로, 누르면 그 철탑으로 날아감
+   · [4·6회선만 지도에 표시]를 켜면 2회선 번호표는 숨기고 4·6회선 번호표만 멀리서도 보임
+   · 회선수는 cirAll() 그대로: 철탑에 직접 지정한 회선수, 또는 다른 선로 철탑과 같은 자리에 서 있는 개수 */
+let multiOnly=false, multiFilter=0, multiOpen=false;
+const MULTI_COL={4:'#e8833a',6:'#d63a3a'};
+function multiPanel(bar,all){
+  const list=all.filter(t=>!t.d.gantry&&cirAll(t)>=4)
+    .sort((a,b)=>cirAll(b)-cirAll(a)||String(LN(a.line)).localeCompare(String(LN(b.line)),'ko')||a.i-b.i);
+  const n4=list.filter(t=>cirAll(t)===4).length, n6=list.length-n4;
+  const mk=(txt,cls)=>{const b=document.createElement('button');b.type='button';if(cls)b.className=cls;b.textContent=txt;return b;};
+  const open=mk('🔎 4·6회선 위치','btn'); open.id='multiBtn';
+  const box=document.createElement('div'); box.id='multiBox'; box.hidden=!multiOpen;
+  box.style.cssText='flex:1 0 100%;max-height:42vh;overflow:auto;border-top:1px solid var(--line);padding-top:6px;font-size:13px';
+  const paint=()=>{
+    box.innerHTML=''; open.setAttribute('aria-pressed',multiOpen?'true':'false');
+    const head=document.createElement('div'); head.style.cssText='display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px';
+    [[0,'4·6회선 '+list.length+'기'],[4,'4회선 '+n4+'기'],[6,'6회선 '+n6+'기']].forEach(([v,txt])=>{
+      const b=mk(txt,'btn'); b.setAttribute('aria-pressed',multiFilter===v?'true':'false');
+      if(multiFilter===v){b.style.background='var(--ink)';b.style.color='var(--sky)';}
+      b.onclick=()=>{multiFilter=v;paint();}; head.appendChild(b);});
+    const only=mk((multiOnly?'☑ ':'☐ ')+'4·6회선만 지도에 표시','btn');
+    only.onclick=()=>{multiOnly=!multiOnly;towers.forEach(t=>{t._near=-1;});paint();}; head.appendChild(only);
+    box.appendChild(head);
+    const rows=list.filter(t=>!multiFilter||cirAll(t)===multiFilter);
+    if(!rows.length){const p=document.createElement('div');p.style.cssText='padding:8px;color:var(--muted)';
+      p.textContent=list.length?'이 회선수의 철탑이 없어요':'4·6회선 철탑이 없어요 (철탑 정보에서 회선 수를 4·6으로 고르거나, 다른 선로 철탑과 같은 자리에 찍으면 잡혀요)';box.appendChild(p);return;}
+    rows.forEach(t=>{
+      const c=cirAll(t), grp=[t,...t.share], g=t.d.gps&&t.d.gps.length===2?t.d.gps:null;
+      const r=mk('','mrow');
+      const nm=grp.map(x=>esc(lnShort(x.line)+' '+H_(x))).join(' / ');
+      r.innerHTML='<b style="color:'+MULTI_COL[c]+'">'+c+'회선</b> '+nm+(t.pole?' <span style="color:var(--muted)">(관형주)</span>':'');
+      if(g){
+        const a=document.createElement('a');a.className='mlink';a.target='_blank';a.rel='noopener';a.textContent='지도 ↗';
+        a.href='https://map.kakao.com/link/map/'+encodeURIComponent(lnShort(t.line)+' '+H_(t))+','+g[0]+','+g[1];
+        a.addEventListener('click',e=>e.stopPropagation()); r.appendChild(a);
+        const s=document.createElement('div');s.style.cssText='font:11.5px/1.3 var(--mono);color:var(--muted)';
+        s.textContent=g[0].toFixed(6)+', '+g[1].toFixed(6); r.appendChild(s);
+      }
+      r.onclick=()=>{const [p,tg]=towerPose(t);flyTo(p,tg);};
+      box.appendChild(r);
+    });
+  };
+  open.onclick=()=>{multiOpen=!multiOpen;box.hidden=!multiOpen;paint();};
+  bar.appendChild(open); bar.appendChild(box); paint();
+}
 function allExit(toLine,toTowerId){
   ALL=false;
   if(toLine){curId=toLine;lsSet('tower3d-cur',curId);save();}
@@ -1437,6 +1469,7 @@ function buildAll(){
     const b=document.createElement('button'); b.type='button'; b.className='tag'+(t.tension?' ten':'');
     const grp=[t,...t.share]; t._near=-1;
     b.title=grp.map(x=>x.line.kv+'kV '+LN(x.line)+' '+H_(x)).join(' · ');
+    {const cc=cirAll(t);if(!t.d.gantry&&cc>=4)b.classList.add('c'+cc);}   // v21.80
     b.addEventListener('click',()=>allExit(t.line.id,t.d.id));
     labelsEl.appendChild(b); t.tag=b;
   });
@@ -1447,6 +1480,7 @@ function buildAll(){
 ;
   bar.insertAdjacentHTML('beforeend','<button class="btn" type="button" id="allAuth">🔑 로그인</button>');
   document.getElementById('allAuth').onclick=()=>openAuth('login'); authBtnPaint();
+  try{multiPanel(bar,all);}catch(e){console.error('multiPanel',e);}   // v21.80: 4·6회선 위치 목록
   chipsEl.hidden=true;
   {const hd=document.querySelector('header.head');if(hd)hd.style.display='none';}   // v20.27: 전체 선로에선 개별 선로 정보판 숨김
   return {y:all.reduce((a,t)=>a+t.y,0)/(all.length||1),span:Math.max(BW,BD,1500)};
@@ -2777,154 +2811,6 @@ const KAKAO_KEY_FIXED='9812f9962e7cf286d3cba7d8e6c8b66c';   // ← 카카오 Jav
 const kakaoKey=()=>KAKAO_KEY_FIXED||lsGet('tower3d-kakao-key')||'';
 const mapWant=()=>kakaoKey()&&lsGet('tower3d-mapsrc')!=='esri'?'kakao':'esri';
 let mapOn=false, MP=null, mapLayer=null, liveLayer=null, mapFollow=true, mapErr='';
-let gpxMapVisible=lsGet('tower3d-gpx-map-visible')!=='0';
-function gpxMapToggleLabel(){const b=document.getElementById('gpxMapToggle');if(b){b.textContent=(gpxMapVisible?'🟣 GPX 표시 중':'⚪ GPX 숨김');b.setAttribute('aria-pressed',String(gpxMapVisible));}}
-
-
-/* ---------- 카카오 MY 즐겨찾기 별표 레이어 (기존 순시 데이터와 분리 저장) ---------- */
-const FAV_STORE='tower3d-kakao-favorites-v1', T_FAV='tower3d_kakao_favorites';
-const T_FAV_SETTINGS='tower3d_kakao_fav_settings', FAV_LOCAL_VISIBLE='tower3d-kakao-fav-personal-visible';
-let favData=[], favLayer=null, favVisible=lsGet(FAV_LOCAL_VISIBLE)!=='0', favPoints=[], favPulling=false, favServerHash='';
-let favPublic=false, favOwnerUid='', favSettingsBusy=false;
-try{const q=JSON.parse(lsGet(FAV_STORE)||'[]');if(Array.isArray(q))favData=q;}catch(e){}
-function favCache(){lsSet(FAV_STORE,JSON.stringify(favData));}
-function favIsOwner(){return !!(ME&&ME.uid&&favOwnerUid&&ME.uid===favOwnerUid);}
-function favCanSee(){return favPublic||favIsOwner();}
-function favSetLocalVisible(v){favVisible=!!v;lsSet(FAV_LOCAL_VISIBLE,favVisible?'1':'0');}
-function favUpdateControls(){
-  const b=document.getElementById('favPublicToggle');
-  if(b){b.hidden=!favIsOwner();b.textContent='🌐 전체 공개 '+(favPublic?'ON':'OFF');b.setAttribute('aria-pressed',String(favPublic));}
-  const t=document.getElementById('favToggle');
-  if(t){t.setAttribute('aria-pressed',String(favVisible));t.textContent=(favVisible?'⭐ 내 지도 표시':'☆ 내 지도 숨김');}
-}
-async function favLoadSettings(){
-  if(!sb||!cloudReady||favSettingsBusy)return false;
-  favSettingsBusy=true;
-  try{
-    const {data,error}=await sb.from(T_FAV_SETTINGS).select('is_public,owner_uid').eq('id','global').maybeSingle();
-    if(error)throw error;
-    if(!data)throw new Error('즐겨찾기 공개 설정 행이 없습니다. SQL 설정을 먼저 실행해 주세요.');
-    favPublic=!!data.is_public;favOwnerUid=data.owner_uid||'';
-    if(!favCanSee()){favData=[];favServerHash='';favCache();}
-    favUpdateControls();return true;
-  }catch(e){
-    console.warn('즐겨찾기 공개 설정 불러오기 실패',e);
-    favPublic=false;favOwnerUid='';favData=[];favServerHash='';favCache();favUpdateControls();
-    favStatus('공개 설정을 확인할 수 없어 즐겨찾기를 숨겼어요 · SQL 확인');
-    return false;
-  }finally{favSettingsBusy=false;}
-}
-async function favPullFromServer(redraw=true){
-  if(!sb||!cloudReady||favPulling)return false;
-  favPulling=true;
-  try{
-    await favLoadSettings();
-    if(!favCanSee()){
-      favData=[];favServerHash='';favCache();
-      if(redraw&&MP)await favDraw();
-      return true;
-    }
-    const {data,error}=await sb.from(T_FAV).select('data,updated_at').eq('id','global').maybeSingle();
-    if(error)throw error;
-    if(data&&Array.isArray(data.data)){
-      const h=JSON.stringify(data.data);
-      if(h!==favServerHash){favData=data.data;favServerHash=h;favCache();if(redraw&&MP)await favDraw();}
-    }else if(!data){favData=[];favServerHash='';favCache();}
-    return true;
-  }catch(e){console.warn('즐겨찾기 서버 불러오기 실패',e);favStatus('서버 불러오기 실패 · SQL/권한 확인');return false;}
-  finally{favPulling=false;}
-}
-async function favPushToServer(next){
-  if(!sb||!cloudReady)throw new Error('Supabase 연결이 아직 준비되지 않았어요. 잠시 후 다시 시도해 주세요.');
-  if(!isAdmin())throw new Error('즐겨찾기 등록·삭제는 관리자만 할 수 있어요.');
-  const payload=Array.isArray(next)?next:[];
-  const {error}=await sb.from(T_FAV).upsert({id:'global',data:payload,updated_by:ME.uid,updated_at:new Date().toISOString()},{onConflict:'id'});
-  if(error)throw error;favData=payload;favServerHash=JSON.stringify(payload);favCache();return true;
-}
-async function favTogglePublic(){
-  if(!favIsOwner()){say('전체 공개 설정은 지정된 관리자만 바꿀 수 있어요.');return;}
-  if(!sb||!cloudReady){say('서버 연결을 확인해 주세요.');return;}
-  const next=!favPublic;
-  const {error}=await sb.from(T_FAV_SETTINGS).update({is_public:next,updated_at:new Date().toISOString()}).eq('id','global');
-  if(error){say('공개 설정을 변경하지 못했어요: '+(error.message||error));return;}
-  favPublic=next;favUpdateControls();
-  if(!favCanSee()){favData=[];favServerHash='';favCache();}
-  await favDraw();
-  say('즐겨찾기 전체 공개를 '+(next?'켰어요. 다른 사용자 지도에도 표시됩니다.':'껐어요. 지정 관리자에게만 표시됩니다.'));
-}
-const favEsc=v=>esc(v==null?'':String(v));
-function favParseText(raw){
-  const src=String(raw||'').trim(); if(!src)throw new Error('파일이 비어 있어요.');
-  let docs=[];
-  try{docs=[JSON.parse(src)];}
-  catch(e){docs=src.split(/\r?\n/).map(x=>x.trim()).filter(Boolean).map(x=>JSON.parse(x));}
-  const out=[];
-  docs.forEach(o=>{
-    const a=Array.isArray(o)?o:(Array.isArray(o.favorites)?o.favorites:Array.isArray(o.data)?o.data:[]);
-    a.forEach(v=>{if(v&&typeof v==='object')out.push(v);});
-  });
-  if(!out.length)throw new Error('파일에서 즐겨찾기 목록을 찾지 못했어요.');
-  const seen=new Set();
-  return out.filter(v=>{const k=v.seq!=null?'seq:'+v.seq:JSON.stringify([v.type,v.key,v.display1,v.x,v.y]);if(seen.has(k))return false;seen.add(k);return true;});
-}
-function favCoord(f){
-  const lat=Number(f.lat),lon=Number(f.lon);
-  if(f.lat!=null&&f.lon!=null&&Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180)return [lat,lon];
-  if(window.kakao&&kakao.maps&&kakao.maps.Coords&&f.x!=null&&f.y!=null){
-    try{const p=new kakao.maps.Coords(Number(f.x),Number(f.y)).toLatLng();return [p.getLat(),p.getLng()];}catch(e){}
-  }
-  return null;
-}
-function favStatus(msg){
-  const e=document.getElementById('favStatus');if(e)e.textContent=msg;
-  favUpdateControls();
-}
-async function favDraw(){
-  if(!MP)return;
-  if(favLayer){MP.clear(favLayer);favLayer=null;}
-  favPoints=[];
-  if(!favCanSee()){favStatus('전체 공개 OFF · 지정 관리자만 볼 수 있어요');return;}
-  if(!favVisible||!favData.length){favStatus(favData.length?`숨김 · ${favData.length.toLocaleString()}개 저장됨`:'즐겨찾기 파일을 가져오세요');return;}
-  if(favData.some(f=>!(f.lat!=null&&f.lon!=null&&Number.isFinite(Number(f.lat))&&Number.isFinite(Number(f.lon)))&&f.x!=null&&f.y!=null)&&!(window.kakao&&kakao.maps&&kakao.maps.Coords)){
-    try{await loadKakao(kakaoKey());}catch(e){}
-  }
-  if(!MP)return;
-  favLayer=MP.group();let converted=0,missing=0;
-  favData.forEach(f=>{
-    const pt=favCoord(f);if(!pt){missing++;return;}converted++;favPoints.push(pt);
-    const name=favEsc(f.display1||f.name||'이름 없는 장소'),addr=favEsc(f.display2||''),memo=favEsc(f.memo||'');
-    const pop=`<div class="fav-pop"><b>⭐ ${name}</b>${addr?`<div class="fm">${addr}</div>`:''}${memo?`<div class="fn">메모: ${memo}</div>`:''}</div>`;
-    MP.label(favLayer,pt,'<div class="fav-marker" title="'+name+'"><span class="fav-star">★</span><span class="fav-name">'+name+'</span></div>',{pop});
-  });
-  favStatus(`표시 ${converted.toLocaleString()}개`+(missing?` · 좌표 변환 실패 ${missing.toLocaleString()}개`:''));
-}
-document.getElementById('favToggle').addEventListener('click',()=>{favSetLocalVisible(!favVisible);favUpdateControls();favDraw();});
-document.getElementById('favPublicToggle').addEventListener('click',favTogglePublic);
-// 지도 열림 중 전체 공개 변경을 15초마다 확인합니다.
-setInterval(async()=>{
-  if(!mapOn||!sb||!cloudReady||favPulling||favSettingsBusy)return;
-  const wasVisible=favCanSee(),wasPublic=favPublic;
-  await favLoadSettings();
-  if(wasVisible!==favCanSee()||wasPublic!==favPublic){
-    if(favCanSee())await favPullFromServer(true);
-    else if(MP)await favDraw();
-  }
-},15000);
-document.getElementById('favImportBtn').addEventListener('click',()=>document.getElementById('favFile').click());
-document.getElementById('favFile').addEventListener('change',async e=>{
-  const f=e.target.files&&e.target.files[0];if(!f)return;
-  try{const parsed=favParseText(await f.text());await favPushToServer(parsed);favSetLocalVisible(true);favUpdateControls();await favDraw();say(`즐겨찾기 ${favData.length.toLocaleString()}개를 Supabase에 올렸어요. 모든 사용자에게 공유됩니다.`);}
-  catch(err){say('서버에 올리지 못했어요: '+(err.message||err));}
-  e.target.value='';
-});
-document.getElementById('favClearBtn').addEventListener('click',async()=>{
-  if(!isAdmin()){say('즐겨찾기 삭제는 관리자만 할 수 있어요.');return;}
-  if(!favData.length){say('저장된 즐겨찾기가 없어요.');return;}
-  if(!confirm(`공유 중인 즐겨찾기 ${favData.length.toLocaleString()}개를 모든 사용자 화면에서 삭제할까요?`))return;
-  try{await favPushToServer([]);favPoints=[];if(MP&&favLayer)MP.clear(favLayer);favLayer=null;favStatus('공유 즐겨찾기가 비어 있어요');say('공유 즐겨찾기를 Supabase에서 삭제했어요.');}
-  catch(err){say('삭제하지 못했어요: '+(err.message||err));}
-});
-
 function loadLeaflet(){
   if(window.L&&window.L.map)return Promise.resolve();
   return new Promise((res,rej)=>{
@@ -3028,7 +2914,7 @@ function mkKakao(el){
 async function ensureMap(){
   const want=mapWant(), box=document.getElementById('mapBox');
   if(MP&&MP.kind===want)return true;
-  if(MP){try{MP.destroy();}catch(e){}MP=null;mapLayer=liveLayer=posLayer=lotLayer=favLayer=null;box.innerHTML='';box.className='';box.removeAttribute('style');}
+  if(MP){try{MP.destroy();}catch(e){}MP=null;mapLayer=liveLayer=posLayer=lotLayer=null;box.innerHTML='';box.className='';box.removeAttribute('style');}
   mapErr='';
   if(want==='kakao'){
     try{await loadKakao(kakaoKey());MP=mkKakao(box);}
@@ -3041,12 +2927,9 @@ async function ensureMap(){
   return true;
 }
 async function openMap(){
-  gpxMapToggleLabel();
   const ov=document.getElementById('mapOv'); ov.hidden=false; mapOn=true; card.hidden=true;
   const l=cur(); document.getElementById('mapTitle').textContent='순시 지도 · '+l.kv+'kV '+LN(l);
   if(!await ensureMap())return;
-  if(cloudReady)await favPullFromServer(false);
-  favUpdateControls();
   document.getElementById('mapOv').appendChild(gpsBar);
   mapNote();
   setTimeout(()=>MP&&MP.resize(),50);
@@ -3065,15 +2948,13 @@ async function openMap(){
   });
   // 위치가 있는 철탑끼리 선로를 이어서 표시
   {const gp=l.towers.filter(d=>d.gps).map(d=>d.gps);if(gp.length>1)MP.line(mapLayer,gp,{color:'#f5b301',weight:2,opacity:.7,dash:true});}
-  (l.patrols||[]).forEach(r=>{if(r.trk&&r.trk.length>1&&(!r.gpx||gpxMapVisible)){
+  (l.patrols||[]).forEach(r=>{if(r.trk&&r.trk.length>1){
     if(r.gpx){const c=r.color||'#7e57c2',nm=esc(r.name||'GPX 경로'),km=kmT(r.m||0);
       MP.line(mapLayer,r.trk,{color:c,weight:4,opacity:.9},'<b>'+nm+'</b><br>'+km+(r.date?' · '+esc(r.date):''));
       MP.label(mapLayer,r.trk[Math.floor(r.trk.length/2)],'<div class="tlab" style="background:'+c+'">'+nm+'</div>',{pop:'<b>'+nm+'</b><br>'+km+'<br><button data-gpxdel="'+esc(r.id)+'">🗑 경로 삭제</button>'});}
     else MP.line(mapLayer,r.trk,{color:'#7e57c2',weight:3,opacity:.8,dash:true},'순시 기록 '+esc(r.date)+'<br>'+kmT((r.walk||0)+(r.car||0)));
     r.trk.forEach(p=>all.push(p));}});
   mapLive();
-  await favDraw();
-  if(favVisible)favPoints.forEach(p=>all.push(p));
   if(GP&&GP.trk)GP.trk.forEach(p=>all.push(p));
   if(GP&&GP.pos)all.push(GP.pos);
   if(all.length)MP.fit(all,17);
@@ -3151,7 +3032,6 @@ function mapLive(){
 function mapPopClick(e){const lb=e.target.closest('[data-lot]');if(lb){lotBtn(lb);return;}const gd=e.target.closest('[data-gpxdel]');if(gd){if(MP)MP.closePop();gpxDelete(gd.dataset.gpxdel);return;}const b=e.target.closest('[data-ms]');if(!b||GP)return;if(MP)MP.closePop();gpsStart(b.dataset.ms,b.dataset.ms==='하차'?b.dataset.md:+b.dataset.md);}
 document.getElementById('mapClose').addEventListener('click',()=>{if(posMode){posMode=false;document.getElementById('posBar').hidden=true;if(MP)MP.clear(posLayer);posLayer=null;}document.getElementById('mapSet').hidden=true;document.getElementById('mapOv').hidden=true;mapOn=false;try{if(ALL)buildAll();else build();}catch(e){}const r=document.getElementById('rail');r.insertBefore(gpsBar,r.querySelector('.tools'));});
 document.getElementById('mapBtn').addEventListener('click',()=>openMap());
-favStatus(favData.length?`저장됨 · ${favData.length.toLocaleString()}개`:'즐겨찾기 파일을 가져오세요');
 document.getElementById('mapBox').addEventListener('click',mapPopClick);
 document.getElementById('mapGo').addEventListener('click',()=>{
   if(GP){gpsStop();return;}
@@ -3227,7 +3107,6 @@ function gpxDelete(id){const l=cur(),r=l&&(l.patrols||[]).find(x=>x.id===id);if(
 function gpxRename(id){const l=cur(),r=l&&(l.patrols||[]).find(x=>x.id===id);if(!r)return;const v=prompt('경로 이름',r.name||'');if(v==null)return;
   r.name=v.trim()||r.name;save();openMap();gpxPanelDraw();}
 document.getElementById('mapGpx').addEventListener('click',()=>{const b=document.getElementById('gpxPanel');b.hidden=!b.hidden;if(!b.hidden)gpxPanelDraw();});
-document.getElementById('gpxMapToggle').addEventListener('click',()=>{gpxMapVisible=!gpxMapVisible;lsSet('tower3d-gpx-map-visible',gpxMapVisible?'1':'0');gpxMapToggleLabel();openMap();});
 document.getElementById('gpxFile').addEventListener('change',e=>{const fs=[...e.target.files];e.target.value='';gpxImport(fs);});
 document.getElementById('gpxPanel').addEventListener('click',e=>{const d=e.target.closest('[data-gpxdel]'),r=e.target.closest('[data-gpxren]');if(d)gpxDelete(d.dataset.gpxdel);else if(r)gpxRename(r.dataset.gpxren);});
 document.getElementById('mapSetBtn').addEventListener('click',()=>{const b=document.getElementById('mapSet');b.hidden=!b.hidden;if(!b.hidden)mapSetDraw();});
@@ -5422,7 +5301,6 @@ gid('sync')&&gid('sync').addEventListener('click',()=>{if(!cloudReady)return;syn
       lsSet('tower3d-mig','1');
       gid('zipBtn').hidden=false;
       await pullPhotos(true);
-      await favPullFromServer(false);
       syncState('ok','저장됨 · 공유 중');
       if(!after)afterConnect();
       first=false; pqRun(); if(!ledgerEl.hidden)renderLedger();
@@ -5438,8 +5316,8 @@ gid('sync')&&gid('sync').addEventListener('click',()=>{if(!cloudReady)return;syn
   }
   function afterConnect(){
     after=true;
-    setInterval(()=>{if(document.visibilityState==='visible'){pull();if(mapOn)favPullFromServer(true);}},10000);
-    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){pull();if(mapOn)favPullFromServer(true);}});
+    setInterval(()=>{if(document.visibilityState==='visible') pull();},10000);
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible') pull();});
     window.addEventListener('online',()=>{flush();pull();pqRun();});
   }
   if(!await connect()){
@@ -5532,11 +5410,12 @@ function loop(now){
     if(ALL)spans.forEach(s=>{const p=proj(s.x,s.y-8,s.z,w,h);const lineOf=s.line;
       s.tags.forEach((el,k)=>{if(!p||s._occ||(FOCUS&&lineOf&&lineOf!==FOCUS))show(el,false);else place(el,p,k*24);});});
     const cand=[];
-    towers.forEach(t=>{if(t===selT)return;if(t._occ||(ALL&&(!FOCUS||!onFocus(t)))){hideT(t);return;}/* v21.76: 전체 보기에서 멀리 볼 땐 선로 이름만 */const p=proj(t.x,t.y+t.H+8,t.z,w,h);if(!p){hideT(t);return;}
+    const isMulti=t=>ALL&&!t.d.gantry&&cirAll(t)>=4;   // v21.80
+    towers.forEach(t=>{if(t===selT)return;if(t._occ||(ALL&&multiOnly&&!isMulti(t))||(ALL&&!(multiOnly&&isMulti(t))&&(!FOCUS||!onFocus(t)))){hideT(t);return;}/* v21.76: 전체 보기에서 멀리 볼 땐 선로 이름만 */const p=proj(t.x,t.y+t.H+8,t.z,w,h);if(!p){hideT(t);return;}
       const dx=t.x-camera.position.x,dy=t.y-camera.position.y,dz=t.z-camera.position.z;cand.push([dx*dx+dy*dy+dz*dz,t,p]);});
     cand.sort((a,b)=>a[0]-b[0]);
     cand.forEach(([d2,t,p])=>{
-      if(ALL){const near=d2<1600*1600?1:0;if(t._near!==near){t._near=near;t.tag.innerHTML=allTagHTML(t,near);t.tag._w=0;}}
+      if(ALL){const near=(multiOnly&&isMulti(t))||d2<1600*1600?1:0;if(t._near!==near){t._near=near;t.tag.innerHTML=allTagHTML(t,near);t.tag._w=0;}}
       if(!place(t.tag,p,0)){hideT(t);return;}
       if(t.landTag||t.kudzuTag||t.slopeTag||t.lowTag){const g=proj(t.x,t.y,t.z,w,h);let dy=26;
         [t.landTag,t.kudzuTag,t.slopeTag,t.lowTag].forEach(el=>{if(!el)return;if(g){show(el,true);put(el,g,dy);dy+=22;}else show(el,false);});}
