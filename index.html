@@ -72,12 +72,6 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
   font:600 11px/1 var(--mono);font-variant-numeric:tabular-nums;padding:3px 6px;
   background:var(--surface);color:var(--ink);border:1px solid var(--line);white-space:nowrap;border-radius:99px}
 .tag.ten{border-radius:2px;border:1.5px solid var(--ink)}
-/* v21.80: 전체 선로에서 4회선(주황)·6회선(빨강) 번호표 강조 */
-.tag.c4{border:2.5px solid #e8833a;background:#fff3e8;color:#1b2226;font-weight:700}
-.tag.c6{border:2.5px solid #d63a3a;background:#ffecec;color:#1b2226;font-weight:700}
-#multiBox button.mrow{display:block;width:100%;text-align:left;padding:8px 9px;margin:0 0 4px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--ink);font-size:13px;cursor:pointer;line-height:1.35;white-space:normal}
-#multiBox button.mrow:active{background:color-mix(in srgb,var(--ink) 10%,transparent)}
-#multiBox a.mlink{color:inherit;font-size:12px;text-decoration:underline;margin-left:6px;white-space:nowrap}
 .tag .angb{font-style:normal;font-size:10.5px;padding:2px 5px;margin-left:2px;border-radius:99px;background:#6d28d9;color:#fff;letter-spacing:-.2px}
 .tag.on .angb{background:#fff;color:#6d28d9}
 .tag.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
@@ -1251,52 +1245,6 @@ function allBar(){
     document.body.appendChild(b);}
   return b;
 }
-/* ---------- v21.80: 4회선·6회선 철탑 위치 보기 (2회선은 제외) ----------
-   · 전체 선로 위쪽 띠의 [🔎 4·6회선 위치] → 4·6회선 철탑만 목록으로, 누르면 그 철탑으로 날아감
-   · [4·6회선만 지도에 표시]를 켜면 2회선 번호표는 숨기고 4·6회선 번호표만 멀리서도 보임
-   · 회선수는 cirAll() 그대로: 철탑에 직접 지정한 회선수, 또는 다른 선로 철탑과 같은 자리에 서 있는 개수 */
-let multiOnly=false, multiFilter=0, multiOpen=false;
-const MULTI_COL={4:'#e8833a',6:'#d63a3a'};
-function multiPanel(bar,all){
-  const list=all.filter(t=>!t.d.gantry&&cirAll(t)>=4)
-    .sort((a,b)=>cirAll(b)-cirAll(a)||String(LN(a.line)).localeCompare(String(LN(b.line)),'ko')||a.i-b.i);
-  const n4=list.filter(t=>cirAll(t)===4).length, n6=list.length-n4;
-  const mk=(txt,cls)=>{const b=document.createElement('button');b.type='button';if(cls)b.className=cls;b.textContent=txt;return b;};
-  const open=mk('🔎 4·6회선 위치','btn'); open.id='multiBtn';
-  const box=document.createElement('div'); box.id='multiBox'; box.hidden=!multiOpen;
-  box.style.cssText='flex:1 0 100%;max-height:42vh;overflow:auto;border-top:1px solid var(--line);padding-top:6px;font-size:13px';
-  const paint=()=>{
-    box.innerHTML=''; open.setAttribute('aria-pressed',multiOpen?'true':'false');
-    const head=document.createElement('div'); head.style.cssText='display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px';
-    [[0,'4·6회선 '+list.length+'기'],[4,'4회선 '+n4+'기'],[6,'6회선 '+n6+'기']].forEach(([v,txt])=>{
-      const b=mk(txt,'btn'); b.setAttribute('aria-pressed',multiFilter===v?'true':'false');
-      if(multiFilter===v){b.style.background='var(--ink)';b.style.color='var(--sky)';}
-      b.onclick=()=>{multiFilter=v;paint();}; head.appendChild(b);});
-    const only=mk((multiOnly?'☑ ':'☐ ')+'4·6회선만 지도에 표시','btn');
-    only.onclick=()=>{multiOnly=!multiOnly;towers.forEach(t=>{t._near=-1;});paint();}; head.appendChild(only);
-    box.appendChild(head);
-    const rows=list.filter(t=>!multiFilter||cirAll(t)===multiFilter);
-    if(!rows.length){const p=document.createElement('div');p.style.cssText='padding:8px;color:var(--muted)';
-      p.textContent=list.length?'이 회선수의 철탑이 없어요':'4·6회선 철탑이 없어요 (철탑 정보에서 회선 수를 4·6으로 고르거나, 다른 선로 철탑과 같은 자리에 찍으면 잡혀요)';box.appendChild(p);return;}
-    rows.forEach(t=>{
-      const c=cirAll(t), grp=[t,...t.share], g=t.d.gps&&t.d.gps.length===2?t.d.gps:null;
-      const r=mk('','mrow');
-      const nm=grp.map(x=>esc(lnShort(x.line)+' '+H_(x))).join(' / ');
-      r.innerHTML='<b style="color:'+MULTI_COL[c]+'">'+c+'회선</b> '+nm+(t.pole?' <span style="color:var(--muted)">(관형주)</span>':'');
-      if(g){
-        const a=document.createElement('a');a.className='mlink';a.target='_blank';a.rel='noopener';a.textContent='지도 ↗';
-        a.href='https://map.kakao.com/link/map/'+encodeURIComponent(lnShort(t.line)+' '+H_(t))+','+g[0]+','+g[1];
-        a.addEventListener('click',e=>e.stopPropagation()); r.appendChild(a);
-        const s=document.createElement('div');s.style.cssText='font:11.5px/1.3 var(--mono);color:var(--muted)';
-        s.textContent=g[0].toFixed(6)+', '+g[1].toFixed(6); r.appendChild(s);
-      }
-      r.onclick=()=>{const [p,tg]=towerPose(t);flyTo(p,tg);};
-      box.appendChild(r);
-    });
-  };
-  open.onclick=()=>{multiOpen=!multiOpen;box.hidden=!multiOpen;paint();};
-  bar.appendChild(open); bar.appendChild(box); paint();
-}
 function allExit(toLine,toTowerId){
   ALL=false;
   if(toLine){curId=toLine;lsSet('tower3d-cur',curId);save();}
@@ -1469,7 +1417,6 @@ function buildAll(){
     const b=document.createElement('button'); b.type='button'; b.className='tag'+(t.tension?' ten':'');
     const grp=[t,...t.share]; t._near=-1;
     b.title=grp.map(x=>x.line.kv+'kV '+LN(x.line)+' '+H_(x)).join(' · ');
-    {const cc=cirAll(t);if(!t.d.gantry&&cc>=4)b.classList.add('c'+cc);}   // v21.80
     b.addEventListener('click',()=>allExit(t.line.id,t.d.id));
     labelsEl.appendChild(b); t.tag=b;
   });
@@ -1480,7 +1427,6 @@ function buildAll(){
 ;
   bar.insertAdjacentHTML('beforeend','<button class="btn" type="button" id="allAuth">🔑 로그인</button>');
   document.getElementById('allAuth').onclick=()=>openAuth('login'); authBtnPaint();
-  try{multiPanel(bar,all);}catch(e){console.error('multiPanel',e);}   // v21.80: 4·6회선 위치 목록
   chipsEl.hidden=true;
   {const hd=document.querySelector('header.head');if(hd)hd.style.display='none';}   // v20.27: 전체 선로에선 개별 선로 정보판 숨김
   return {y:all.reduce((a,t)=>a+t.y,0)/(all.length||1),span:Math.max(BW,BD,1500)};
@@ -5410,12 +5356,11 @@ function loop(now){
     if(ALL)spans.forEach(s=>{const p=proj(s.x,s.y-8,s.z,w,h);const lineOf=s.line;
       s.tags.forEach((el,k)=>{if(!p||s._occ||(FOCUS&&lineOf&&lineOf!==FOCUS))show(el,false);else place(el,p,k*24);});});
     const cand=[];
-    const isMulti=t=>ALL&&!t.d.gantry&&cirAll(t)>=4;   // v21.80
-    towers.forEach(t=>{if(t===selT)return;if(t._occ||(ALL&&multiOnly&&!isMulti(t))||(ALL&&!(multiOnly&&isMulti(t))&&(!FOCUS||!onFocus(t)))){hideT(t);return;}/* v21.76: 전체 보기에서 멀리 볼 땐 선로 이름만 */const p=proj(t.x,t.y+t.H+8,t.z,w,h);if(!p){hideT(t);return;}
+    towers.forEach(t=>{if(t===selT)return;if(t._occ||(ALL&&(!FOCUS||!onFocus(t)))){hideT(t);return;}/* v21.76: 전체 보기에서 멀리 볼 땐 선로 이름만 */const p=proj(t.x,t.y+t.H+8,t.z,w,h);if(!p){hideT(t);return;}
       const dx=t.x-camera.position.x,dy=t.y-camera.position.y,dz=t.z-camera.position.z;cand.push([dx*dx+dy*dy+dz*dz,t,p]);});
     cand.sort((a,b)=>a[0]-b[0]);
     cand.forEach(([d2,t,p])=>{
-      if(ALL){const near=(multiOnly&&isMulti(t))||d2<1600*1600?1:0;if(t._near!==near){t._near=near;t.tag.innerHTML=allTagHTML(t,near);t.tag._w=0;}}
+      if(ALL){const near=d2<1600*1600?1:0;if(t._near!==near){t._near=near;t.tag.innerHTML=allTagHTML(t,near);t.tag._w=0;}}
       if(!place(t.tag,p,0)){hideT(t);return;}
       if(t.landTag||t.kudzuTag||t.slopeTag||t.lowTag){const g=proj(t.x,t.y,t.z,w,h);let dy=26;
         [t.landTag,t.kudzuTag,t.slopeTag,t.lowTag].forEach(el=>{if(!el)return;if(g){show(el,true);put(el,g,dy);dy+=22;}else show(el,false);});}
