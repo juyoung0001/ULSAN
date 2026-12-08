@@ -2881,6 +2881,7 @@ async function openMap(){
   mapNote();
   setTimeout(()=>MP&&MP.resize(),50);
   if(posMode){posDraw();return;}
+  if(ALL){mapAll();return;}   // v21.88: 🌐 전체 선로 화면에서 누르면 모든 선로를 한 지도에
   MP.clear(mapLayer); mapLayer=MP.group();
   const all=[];
   l.towers.forEach((d,i)=>{
@@ -2906,6 +2907,25 @@ async function openMap(){
   if(GP&&GP.pos)all.push(GP.pos);
   if(all.length)MP.fit(all,17);
   else{MP.view([35.33,129.03],11);document.getElementById('mapTitle').textContent+=' · 아직 기록 없음';}
+}
+
+// v21.88: 전체 선로 지도 — 선로마다 다른 색 선 + 철탑 점 + 선로 이름표 (345kV는 굵게)
+function mapAll(){
+  const hx=(h,s,v)=>{const f=n=>{const k=(n+h/60)%6;return Math.round(255*(v-v*s*Math.max(0,Math.min(k,4-k,1))));};return '#'+[f(5),f(3),f(1)].map(x=>x.toString(16).padStart(2,'0')).join('');};
+  const LS=lines.filter(l=>l.towers.some(d=>d.gps&&d.gps.length===2));
+  const ttl=document.getElementById('mapTitle'); ttl.textContent='순시 지도 · 🌐 전체 선로 '+LS.length+'개'+(LS.length<lines.length?' (위치 없는 '+(lines.length-LS.length)+'개 제외)':'');
+  MP.clear(mapLayer); mapLayer=MP.group();
+  const pts=[];
+  LS.forEach((l,k)=>{
+    const c=hx((k*137.508)%360,.85,.95), gp=l.towers.filter(d=>d.gps&&d.gps.length===2), big=+l.kv>=345;
+    const pop=`<div class="tpop"><b>${esc(l.kv+'kV '+LN(l))}</b><br>철탑 ${l.towers.filter(d=>!d.gantry).length}기 · 위치 찍힌 ${gp.length}기</div>`;
+    if(gp.length>1)MP.line(mapLayer,gp.map(d=>d.gps),{color:c,weight:big?5:3,opacity:.95},pop);
+    gp.forEach(d=>{MP.dot(mapLayer,d.gps,{r:big?4:3,w:1,fill:c},`<div class="tpop"><b>${esc(LN(l))}</b> ${NO(esc(d.label))}${d.gantry?' 🏭':''}</div>`);pts.push(d.gps);});
+    const mid=gp[Math.floor(gp.length/2)].gps;
+    MP.label(mapLayer,mid,`<div class="tlab" style="background:${c};color:#111;border-color:#fff">${esc(LN(l))}</div>`,{pop});
+  });
+  mapLive();
+  if(pts.length)MP.fit(pts,14);else{MP.view([35.33,129.03],11);ttl.textContent+=' · 위치 찍힌 철탑 없음';}
 }
 
 /* ---------- v21.15 지도 꾸욱 누르면 지번 주소 + 필지 경계 ----------
