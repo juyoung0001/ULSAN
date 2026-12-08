@@ -4261,7 +4261,8 @@ const spanAfterHo=fn=>{const n=NFC(fn).replace(/\.[a-z0-9]+$/i,'');if(!/전경/.
   const r=m[1].replace(/\s/g,'');
   for(const sep of ['~','∼','〜','-']){if(r.startsWith(tl+sep)){const to=r.slice(tl.length+1);if(/^\d+(-\d+)?$/.test(to))return [tl,to];}}
   return null;};
-const labKey=s=>String(s||'').replace(/[^0-9-]/g,'').replace(/^0+(?=\d)/,'');
+// v21.85: 철탑 이름 '18 모 (자 남울산-신온산 17호)' · 'No.5 자 (…)' → 앞 번호만 (괄호 안 다른 선로 번호는 무시)
+const labKey=s=>{const t=NFC(s).trim().replace(/[ㅡ–—]/g,'-'),m=t.match(/^(?:no\.?\s*_?)?(\d+(?:\s*-\s*\d+)*)(?![\d.])/i);return (m?m[1]:t).replace(/[^0-9-]/g,'').replace(/^0+(?=\d)/,'');};
 // v21.36: 갤러리(사진 선택기)는 파일 이름을 숫자(20884.jpg)로 바꿔 보내서 이름을 못 읽음 → 파일 관리자로 열리게 accept 없음
 const bulkIn=document.createElement('input'); bulkIn.type='file'; bulkIn.multiple=true;
 bulkIn.style.cssText='position:fixed;left:-9999px;width:1px;height:1px;opacity:0'; bulkIn.tabIndex=-1; document.body.append(bulkIn);
