@@ -4262,7 +4262,9 @@ const spanAfterHo=fn=>{const n=NFC(fn).replace(/\.[a-z0-9]+$/i,'');if(!/전경/.
   for(const sep of ['~','∼','〜','-']){if(r.startsWith(tl+sep)){const to=r.slice(tl.length+1);if(/^\d+(-\d+)?$/.test(to))return [tl,to];}}
   return null;};
 // v21.85: 철탑 이름 '18 모 (자 남울산-신온산 17호)' · 'No.5 자 (…)' → 앞 번호만 (괄호 안 다른 선로 번호는 무시)
-const labKey=s=>{const t=NFC(s).trim().replace(/[ㅡ–—]/g,'-'),m=t.match(/^(?:no\.?\s*_?)?(\d+(?:\s*-\s*\d+)*)(?![\d.])/i);return (m?m[1]:t).replace(/[^0-9-]/g,'').replace(/^0+(?=\d)/,'');};
+// v21.86: 번호가 맨 앞에 없으면('자 18 (…)' · '모18' · '(자)18') 괄호 밖의 첫 번호
+const labKey=s=>{const t=NFC(s).trim().replace(/[ㅡ–—]/g,'-');if(/^c\/?t/i.test(t))return '';let m=t.match(/^(?:no\.?\s*_?)?(\d+(?:\s*-\s*\d+)*)(?![\d.])/i);
+  if(!m)m=t.replace(/[(（\[][^)）\]]*[)）\]]/g,' ').match(/(\d+(?:\s*-\s*\d+)*)(?![\d.])/);return m?m[1].replace(/\s/g,'').replace(/^0+(?=\d)/,''):'';};
 // v21.36: 갤러리(사진 선택기)는 파일 이름을 숫자(20884.jpg)로 바꿔 보내서 이름을 못 읽음 → 파일 관리자로 열리게 accept 없음
 const bulkIn=document.createElement('input'); bulkIn.type='file'; bulkIn.multiple=true;
 bulkIn.style.cssText='position:fixed;left:-9999px;width:1px;height:1px;opacity:0'; bulkIn.tabIndex=-1; document.body.append(bulkIn);
@@ -4900,11 +4902,18 @@ function lgParse(wb,sheetRows){   // sheetRows: {시트이름: rows}
     const keys=[lgNorm(sn),lgNorm(title)].filter(x=>x.length>=3);
     let l=LGMAP[sn]?lines.find(x=>x.id===LGMAP[sn]):null;   // v21.46: 직접 고른 선로
     if(l)mapped.push(`${sn.trim()} → ${LN(l)}`);
-    if(!l) l=lines.find(x=>keys.includes(lgNorm(x.name)));
-    if(!l){const c=lines.filter(x=>{const n=lgNorm(x.name);return n.length>=3&&keys.some(k=>k.includes(n)||n.includes(k));});if(c.length===1)l=c[0];}
+    const ts=kind==='lg'?lgSheet(rows):P.towers, miss=[]; ts.forEach(t=>t.sheet=sn);
+    // v21.87: 이름이 같은 선로가 여럿이면(154kV·345kV 등) 시트 제목의 kV가 같고 철탑 번호가 가장 많이 맞는 선로로
+    if(!l){
+      const kvM=(String(title||'')+' '+rows.slice(0,3).map(r=>(r||[]).join(' ')).join(' ')).match(/(\d{2,3})\s*kv/i), kv=kvM?+kvM[1]:0;
+      const tk=new Set(ts.map(t=>labKey(t.label)).filter(Boolean));
+      const score=x=>{const ks=new Set(x.towers.map(d=>labKey(d.label)));let h=0;tk.forEach(k=>{if(ks.has(k))h++;});return h*10+(kv&&+x.kv===kv?1000:0)+(lgNorm(x.name)===lgNorm(sn)?5000:0);};
+      const best=c=>c.length?c.slice().sort((a,b)=>score(b)-score(a))[0]:null;
+      l=best(lines.filter(x=>keys.includes(lgNorm(x.name))));
+      if(!l){const c=lines.filter(x=>{const n=lgNorm(x.name);return n.length>=3&&keys.some(k=>k.includes(n)||n.includes(k));});l=c.length===1?c[0]:best(c.filter(x=>!kv||+x.kv===kv));}
+    }
     if(!l){noLine.push(sn);continue;}
     const byLab=new Map(l.towers.map(d=>[labKey(d.label),d]));
-    const ts=kind==='lg'?lgSheet(rows):P.towers, miss=[]; ts.forEach(t=>t.sheet=sn);
     let ctx={};
     if(kind==='std'){   // 엑셀 순서가 앱과 같은 방향인지 (경간·좌우 방향에 씀)
       const ix=t=>{const d=byLab.get(labKey(t.label));return d?l.towers.indexOf(d):-1;};let fw=0,bw=0;
@@ -4921,7 +4930,8 @@ function lgParse(wb,sheetRows){   // sheetRows: {시트이름: rows}
       if(kind==='std'){const s0=stdSrc.get(d);if(s0&&s0!==sn){ov.push(t.label);return;}stdSrc.set(d,sn);}   // v21.56: 다른 시트가 이미 넣은 철탑은 건너뜀
       push(l,d,kind==='std'?stdTower(l,d,t,P.C,ctx):kind==='ins'?insTower(d,t):lgTower(l,d,t),sn);});
     if(ov.length) overlap.push(`${sn.trim()} → ${LN(l)}: 다른 시트와 번호가 겹쳐 안 넣음 (No.${ov.slice(0,8).join(', ')}${ov.length>8?' …':''})`);
-    if(miss.length) unmatched.push(`${sn}: 앱에 없는 번호 ${miss.slice(0,8).join(', ')}${miss.length>8?' …':''}`);
+    if(miss.length){const A=l.towers.filter(d=>!d.gantry).map(d=>String(d.label)),sh=A.length>7?[...A.slice(0,4),'…',...A.slice(-3)]:A;   // v21.86: 어느 선로에 넣으려 했고 앱엔 어떤 번호가 있는지 같이 보여줌
+      unmatched.push(`${sn} → 앱 선로 ${LN(l)}: 앱에 없는 번호 ${miss.slice(0,8).join(', ')}${miss.length>8?' …':''}  ·  앱의 이 선로 철탑 ${A.length}기 (${sh.join(', ')})${(o=>o.length?`  ·  번호만이 아닌 이름: ${o.slice(0,6).join(' / ')}${o.length>6?' …':''}`:'')(A.filter(x=>!/^\s*\d+(-\d+)*\s*$/.test(x)&&!/^c\/?t/i.test(x)))}`);}
   }
   return {out,unmatched,noLine,overlap,mapped};
 }
