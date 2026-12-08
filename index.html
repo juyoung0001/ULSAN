@@ -495,7 +495,16 @@ if(!lines){ // 이전 버전 데이터 옮기기
       curId=o.cur;}}catch(e){}
 }
 if(!lines) lines=defaults();
-function normalize(l){l.towers.forEach(d=>{if(!d.id)d.id=rid();if(d.angDir==null)d.angDir='';if(d.angDeg==null)d.angDeg=0;if(['S','L'].some(x=>d['baitGW'+x]>0)){['S','L'].forEach(x=>{if(d['baitGW'+x]>0&&!(d['dmpGW'+x]>0))d['dmpGW'+x]=d['baitGW'+x];});d.gwKind='bait';}['S','L'].forEach(x=>delete d['baitGW'+x]);if(d.on_baitGW){d.on_dmpGW=true;delete d.on_baitGW;}if(d.dmpP>0&&d.dmpPS==null)d.dmpPS=d.dmpP;delete d.dmpP;if(d.dmpGW>0&&d.dmpGWS==null)d.dmpGWS=d.dmpGW;if(d.dmpOP>0&&d.dmpOPS==null)d.dmpOPS=d.dmpOP;delete d.dmpGW;delete d.dmpOP;if(d.danger==null)d.danger=false;d.label=String(d.label);if(d.kudzu==null)d.kudzu=false;if(d.sanbok==null)d.sanbok=false;if(d.land==null)d.land=d.urban?'urban':d.paddy?'paddy':'';delete d.urban;delete d.paddy;if(d.form==null)d.form='';if(d.ball==null)d.ball=false;if(d.ballN==null)d.ballN=0;if(d.ball1R==null&&d.ball1W==null&&d.ball2R==null&&d.ball2W==null){const r=d.ballR!=null?d.ballR:Math.ceil((d.ballN||0)/2),w=d.ballW!=null?d.ballW:Math.floor((d.ballN||0)/2);d.ball1R=r;d.ball1W=w;d.ball2R=0;d.ball2W=0;}['ball1R','ball1W','ball2R','ball2W'].forEach(k=>{if(d[k]==null)d[k]=0;});d.ballN=d.ball1R+d.ball1W+d.ball2R+d.ball2W;delete d.ballR;delete d.ballW;if(d.lamp===undefined)d.lamp=null;if(d.lamp==null)d.lampN=null;else if(!d.lampN)d.lampN=d.lampKind==='high'?{high:1,mid:0,low:0}:null;});l.name=stripTL(l.name);if(!KV_QUICK.includes(l.kv))l.kv=KV_QUICK.reduce((a,b)=>Math.abs(b-l.kv)<Math.abs(a-l.kv)?b:a);if(![2,4,6].includes(l.circuits))l.circuits=2;if(![1,2].includes(l.gw))l.gw=defGW(l.kv);if(!WT.includes(l.gw1))l.gw1='GW';if(!WT.includes(l.gw2))l.gw2='OPGW';if(!l.seed)l.seed=Math.round(Math.random()*90)+4;return l;}
+// v21.89: 철탑 이름 '18 모 (자 남울산-신온산 17호)' → 번호 '18' + 설명 '모 (자 남울산-신온산 17호)' (설명은 보기용 · 번호 찾기에 안 씀)
+function splitLab(v){let s=String(v==null?'':v);try{s=s.normalize('NFC');}catch(e){}s=s.replace(/\s+/g,' ').trim();
+  if(/^c\/?t/i.test(s))return null;const m=s.match(/^(?:no\.?\s*)?(\d+(?:\s*-\s*\d+)*)(?![\d.])\s*(.*)$/i);if(!m)return null;
+  return {no:m[1].replace(/\s/g,''),note:m[2].trim()};}
+function normLab(l){if(!l||!Array.isArray(l.towers))return;
+  const P=l.towers.map(d=>{const r=splitLab(d.label);return r&&(r.note||String(d.label).trim()!==r.no)?r:null;});
+  const cnt={};l.towers.forEach((d,i)=>{const k=P[i]?P[i].no:String(d.label).trim();cnt[k]=(cnt[k]||0)+1;});
+  l.towers.forEach((d,i)=>{const r=P[i];if(!r||cnt[r.no]>1)return;   // 나눴을 때 번호가 겹치면 그대로 둠
+    d.label=r.no;if(r.note&&!d.lnote)d.lnote=r.note;});}
+function normalize(l){normLab(l);l.towers.forEach(d=>{if(!d.id)d.id=rid();if(d.angDir==null)d.angDir='';if(d.angDeg==null)d.angDeg=0;if(['S','L'].some(x=>d['baitGW'+x]>0)){['S','L'].forEach(x=>{if(d['baitGW'+x]>0&&!(d['dmpGW'+x]>0))d['dmpGW'+x]=d['baitGW'+x];});d.gwKind='bait';}['S','L'].forEach(x=>delete d['baitGW'+x]);if(d.on_baitGW){d.on_dmpGW=true;delete d.on_baitGW;}if(d.dmpP>0&&d.dmpPS==null)d.dmpPS=d.dmpP;delete d.dmpP;if(d.dmpGW>0&&d.dmpGWS==null)d.dmpGWS=d.dmpGW;if(d.dmpOP>0&&d.dmpOPS==null)d.dmpOPS=d.dmpOP;delete d.dmpGW;delete d.dmpOP;if(d.danger==null)d.danger=false;d.label=String(d.label);if(d.kudzu==null)d.kudzu=false;if(d.sanbok==null)d.sanbok=false;if(d.land==null)d.land=d.urban?'urban':d.paddy?'paddy':'';delete d.urban;delete d.paddy;if(d.form==null)d.form='';if(d.ball==null)d.ball=false;if(d.ballN==null)d.ballN=0;if(d.ball1R==null&&d.ball1W==null&&d.ball2R==null&&d.ball2W==null){const r=d.ballR!=null?d.ballR:Math.ceil((d.ballN||0)/2),w=d.ballW!=null?d.ballW:Math.floor((d.ballN||0)/2);d.ball1R=r;d.ball1W=w;d.ball2R=0;d.ball2W=0;}['ball1R','ball1W','ball2R','ball2W'].forEach(k=>{if(d[k]==null)d[k]=0;});d.ballN=d.ball1R+d.ball1W+d.ball2R+d.ball2W;delete d.ballR;delete d.ballW;if(d.lamp===undefined)d.lamp=null;if(d.lamp==null)d.lampN=null;else if(!d.lampN)d.lampN=d.lampKind==='high'?{high:1,mid:0,low:0}:null;});l.name=stripTL(l.name);if(!KV_QUICK.includes(l.kv))l.kv=KV_QUICK.reduce((a,b)=>Math.abs(b-l.kv)<Math.abs(a-l.kv)?b:a);if(![2,4,6].includes(l.circuits))l.circuits=2;if(![1,2].includes(l.gw))l.gw=defGW(l.kv);if(!WT.includes(l.gw1))l.gw1='GW';if(!WT.includes(l.gw2))l.gw2='OPGW';if(!l.seed)l.seed=Math.round(Math.random()*90)+4;return l;}
 lines.forEach(normalize);
 if(!lines.find(l=>l.id===curId)) curId=lines[0].id;
 /* ---------- 저장 (Supabase 서버 · 보기는 누구나, 고치기는 승인된 회원) ---------- */
@@ -1317,8 +1326,15 @@ function buildAll(){
     });
   });
   // 2) v20.8: 4회선 병가 — 다른 선로 철탑이 25m 안에 있고 어느 한쪽이 4회선이면 같은 철탑으로 보고 하나만 세움
+  // v21.89: 직접 연결한 철탑(🔗)은 위치와 상관없이 먼저 한 철탑으로
+  {const byId=new Map();TWS.forEach(tw=>tw.forEach(t=>byId.set(t.d.id,t)));
+   TWS.forEach(tw=>tw.forEach(t=>{if(t.own||!jointOf(t.d).length)return;
+     const q=[t],seen=new Set([t]);while(q.length){const a=q.shift();jointOf(a.d).forEach(j=>{const b=byId.get(j.t);if(b&&!seen.has(b)&&!b.own&&!b.share.length){seen.add(b);q.push(b);}});}
+     seen.forEach(b=>{if(b===t||b.li===t.li||t.share.some(x=>x.li===b.li))return;b.own=t;t.share.push(b);b.x=t.x;b.z=t.z;b.y=t.y;});}));}
   const SH=40, cell=new Map(), ck=(x,z)=>Math.floor(x/SH)+','+Math.floor(z/SH);
   TWS.forEach(tw=>tw.forEach(t=>{
+    if(t.own)return;   // v21.89: 이미 연결로 합쳐진 철탑
+    if(t.share.length){const k=ck(t.x,t.z);if(!cell.has(k))cell.set(k,[]);cell.get(k).push(t);return;}
     let own=null,bd=SH;
     const gx=Math.floor(t.x/SH), gz=Math.floor(t.z/SH);
     for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++){(cell.get((gx+dx)+','+(gz+dz))||[]).forEach(o=>{
@@ -1975,6 +1991,16 @@ function renderAdd(){
   card.hidden=false;
 }
 
+// v21.89: 철탑 카드 '🔗 같이 쓰는 철탑' 칸
+function jointHTML(l,d){
+  const js=jointOf(d).map(j=>({j,f:findTw(j.l,j.t)}));
+  const rows=js.map(({j,f})=>f?`<div class="renrow"><span>🔗 ${esc(f.l.kv+'kV '+LN(f.l))} <b>${esc(NO(f.d.label))}</b></span><button class="ghost" type="button" data-jdel="${esc(j.t)}">연결 끊기</button></div>`
+    :`<div class="renrow"><span class="note">지워진 철탑</span><button class="ghost" type="button" data-jdel="${esc(j.t)}">정리</button></div>`).join('');
+  const opts=lines.filter(x=>x!==l).slice().sort((a,b)=>String(LN(a)).localeCompare(String(LN(b)),'ko',{numeric:true})).map(x=>`<option value="${esc(x.id)}">${esc(x.kv+'kV '+LN(x))}</option>`).join('');
+  return `<div class="field"><span class="lb">🔗 같이 쓰는 철탑 (모선로·자선로 · 4·6회선)</span>${rows||'<span class="note">연결된 철탑 없음</span>'}
+    <div class="renrow" style="gap:6px;flex-wrap:wrap"><select id="jLine" style="flex:1 1 160px;min-width:0">${opts}</select><input id="jNo" type="text" placeholder="번호 (예: 17)" style="width:90px"><button class="btn" type="button" id="jAdd">연결</button></div>
+    <span class="note" style="font-size:12px">연결하면 전체 선로에서 한 철탑(1기)으로 세고 3D에서도 한 철탑으로 그려요. 점검·사진·고장 기록은 선로마다 따로 입력돼요 (서로 복사 안 됨).</span></div>`;
+}
 function renderCard(){
   if(backupMode) return renderBackup();
   if(addMode) return renderAdd();
@@ -2008,7 +2034,7 @@ function renderCard(){
     const s=spans[t.i], next=towers[t.i+1], prev=towers[t.i-1];
     const br=nextBranch(l,t.label);
     card.innerHTML=`
-      <div class="card-top"><span class="no">${esc(H_(t))}</span>
+      <div class="card-top"><span class="no">${esc(H_(t))}${t.d.lnote?' <small style="font-weight:400;opacity:.75">'+esc(t.d.lnote)+'</small>':''}${jointOf(t.d).length?' 🔗':''}</span>
         <span class="pill ${t.tension?'ten':''}"><i class="sym ${t.tension?'ten':'sus'}"></i>${t.tension?'내장형':'현수형'}</span>${t.ang?'<span class="pill">∠ '+esc(angTxt(t.d))+'</span>':''}${t.pole?'<span class="pill">'+(false?'강관주·경사완금':'관형주')+'</span>':''}${t.d.danger?'<span class="pill" style="background:var(--danger);color:#fff;border-color:var(--danger)">⚠ 위험</span>':''}
         <button class="ghost splitBtn" type="button" data-split aria-pressed="${splitOn?'true':'false'}" title="3D와 정보를 나눠서 보기">⧉ 분할</button><button class="close" type="button" aria-label="닫기">×</button></div>
       <div class="sub">${esc(l.kv+'kV '+LN(l))} · ${cirOf(l,t.d)}회선${t.d.cir?' (따로 설정)':''} · ${bunTxt(bunOf(l))} · ${gwTxt(l)}${t.d.form?' · '+esc(FORM(t.d)):''}</div>
@@ -2018,6 +2044,8 @@ function renderCard(){
         <div class="field"><label for="fLabel">철탑 번호 (No.)</label><div class="unit" data-unit=""><input id="fLabel" type="text" value="${esc(t.label)}"></div></div>
         <div class="field"><label for="fH">철탑 높이</label><div class="unit" data-unit="m"><input id="fH" type="number" inputmode="decimal" min="10" max="250" step="0.1" placeholder="${t.autoH}" value="${t.d.h>0?t.d.h:''}"></div></div>
       </div>
+      <div class="field"><label for="fLnote">번호 옆 설명 (보기용 · 번호 찾기엔 안 씀)</label><input id="fLnote" type="text" placeholder="예: 모 (자 남울산-신온산 17호)" value="${esc(t.d.lnote||'')}"></div>
+      ${jointHTML(l,t.d)}
       <div class="field"><label for="fForm">철탑 형</label><div class="unit" data-unit="형"><input id="fForm" type="text" placeholder="예: A, B, SA, D" value="${esc(stripForm(t.d.form))}"></div></div>
       <div class="field"><span class="lb">애자련 · 회선별 ${t.tension?'전원/부하':'현수'} · 련 수 · 련당 애자 개수</span>
         ${[1,2].map(i=>(t.tension?['S','L']:['S']).map(sd=>`<div class="renrow"><span class="lb">#${i} ${t.tension?(sd==='S'?'전원':'부하'):'현수'}</span>${segHTML('data-ren'+i+sd,l.kv>=700?[0,1,2,3]:[0,1,2],renOf(t.d,i,sd),v=>v===0?'-':v+'련')}<div class="unit" data-unit="개"><input data-insq="${i}${sd}" type="number" inputmode="numeric" min="0" max="999" step="1" aria-label="#${i} 련당 애자 개수" value="${t.d['insQ'+i+sd]>0?t.d['insQ'+i+sd]:''}"></div></div>`).join('')).join('')}
@@ -2174,11 +2202,20 @@ function renderCard(){
   q('#openLedger').addEventListener('click',()=>openLedger(t));
   const err=q('#tErr'), bad=m=>{err.textContent=m;err.hidden=false;};
   q('#fLabel').addEventListener('change',e=>{
-    const v=e.target.value.trim().replace(/호$/,'');
+    let v=e.target.value.trim().replace(/호$/,''), nt='';
+    {const r=splitLab(v);if(r&&r.note){v=r.no;nt=r.note.replace(/호$/,'');}}   // v21.89: '18 모 (…)' 라고 쳐도 번호·설명으로 나눔
     if(!v){bad('철탑 번호를 입력해 주세요.');e.target.value=t.label;return;}
     if(l.towers.some(x=>x!==t.d&&x.label===v)){bad(`${NO(v)}는 이미 있어요.`);e.target.value=t.label;return;}
-    t.d.label=v; save(); build();
+    t.d.label=v; if(nt)t.d.lnote=nt; save(); build(); if(nt)renderCard();
   });
+  if(q('#fLnote'))q('#fLnote').addEventListener('change',e=>{const v=e.target.value.trim();if(v)t.d.lnote=v;else delete t.d.lnote;save();build();renderCard();});
+  if(q('#jAdd'))q('#jAdd').addEventListener('click',()=>{
+    const l2=lines.find(x=>x.id===q('#jLine').value), no=labKey(q('#jNo').value);
+    if(!l2||!no){bad('선로와 번호를 넣어 주세요.');return;}
+    const d2=l2.towers.find(x=>labKey(x.label)===no);if(!d2){bad(`${l2.kv}kV ${LN(l2)}에 No.${no}가 없어요.`);return;}
+    jointAdd(l,t.d,l2,d2);save();build();renderCard();say(`🔗 ${LN(l2)} ${NO(d2.label)}와 같은 철탑으로 연결했어요.`);});
+  card.querySelectorAll('[data-jdel]').forEach(b=>b.addEventListener('click',()=>{const id=b.dataset.jdel,j=jointOf(t.d).find(x=>x.t===id),f=j&&findTw(j.l,j.t);
+    if(f)jointDel(t.d,f.d);else{t.d.joint=jointOf(t.d).filter(x=>x.t!==id);if(!t.d.joint.length)delete t.d.joint;}save();build();renderCard();}));
   q('#fH').addEventListener('change',e=>{
     const raw=e.target.value.trim();
     if(raw===''){t.d.h=null;save();build();return;}
@@ -4283,28 +4320,52 @@ const spanAfterHo=fn=>{const n=NFC(fn).replace(/\.[a-z0-9]+$/i,'');if(!/전경/.
   return null;};
 // v21.85: 철탑 이름 '18 모 (자 남울산-신온산 17호)' · 'No.5 자 (…)' → 앞 번호만 (괄호 안 다른 선로 번호는 무시)
 // v21.86: 번호가 맨 앞에 없으면('자 18 (…)' · '모18' · '(자)18') 괄호 밖의 첫 번호
+// v21.89: 같이 쓰는 철탑(모선로·자선로) 직접 연결 — d.joint=[{l:선로id,t:철탑id}] 양쪽에 저장
+//   ※ 연결은 전체 선로 철탑 수·회선 수와 3D에서 한 철탑으로 그리는 데만 씀. 점검·사진·고장 기록은 선로마다 따로 (서로 복사 안 함)
+const jointOf=d=>Array.isArray(d&&d.joint)?d.joint:[];
+const findTw=(lid,tid)=>{const l=lines.find(x=>x.id===lid);const d=l&&l.towers.find(x=>x.id===tid);return d?{l,d}:null;};
+function jointAdd(l1,d1,l2,d2){if(!d1||!d2||l1===l2)return false;
+  const add=(a,lb,b)=>{if(!jointOf(a).some(j=>j.t===b.id)){a.joint=jointOf(a).concat([{l:lb.id,t:b.id}]);}};add(d1,l2,d2);add(d2,l1,d1);return true;}
+function jointDel(d1,d2){const rm=(a,b)=>{if(!a)return;a.joint=jointOf(a).filter(j=>j.t!==b.id);if(!a.joint.length)delete a.joint;};rm(d1,d2);rm(d2,d1);}
 const labKey=s=>{const t=NFC(s).trim().replace(/[ㅡ–—]/g,'-');if(/^c\/?t/i.test(t))return '';let m=t.match(/^(?:no\.?\s*_?)?(\d+(?:\s*-\s*\d+)*)(?![\d.])/i);
   if(!m)m=t.replace(/[(（\[][^)）\]]*[)）\]]/g,' ').match(/(\d+(?:\s*-\s*\d+)*)(?![\d.])/);return m?m[1].replace(/\s/g,'').replace(/^0+(?=\d)/,''):'';};
 // v21.36: 갤러리(사진 선택기)는 파일 이름을 숫자(20884.jpg)로 바꿔 보내서 이름을 못 읽음 → 파일 관리자로 열리게 accept 없음
 const bulkIn=document.createElement('input'); bulkIn.type='file'; bulkIn.multiple=true;
 bulkIn.style.cssText='position:fixed;left:-9999px;width:1px;height:1px;opacity:0'; bulkIn.tabIndex=-1; document.body.append(bulkIn);
+// v21.90: 폴더째 고르기 (컴퓨터) — 하위 폴더까지 전부
+const bulkDir=document.createElement('input'); bulkDir.type='file'; bulkDir.multiple=true; try{bulkDir.webkitdirectory=true;bulkDir.setAttribute('webkitdirectory','');}catch(e){}
+bulkDir.style.cssText=bulkIn.style.cssText; bulkDir.tabIndex=-1; document.body.append(bulkDir);
 let bulkLine=null;
+// v21.90: 파일 이름(없으면 폴더 이름)의 선로명 → 앱 선로. 이름이 같은 선로가 여럿(154·345kV)이면 그 번호 철탑이 있는 선로
+function bulkPickLine(f,no){
+  const names=[lineFromName(f.name)].concat(String(f.webkitRelativePath||'').split('/').slice(0,-1).reverse()).filter(Boolean);
+  for(const nm0 of names){const kvm=String(nm0).match(/(\d{2,3})\s*kv/i), nm=String(nm0).replace(/\d{2,3}\s*kv/ig,'').trim(), k=lnKey(nm);if(!k)continue;
+    let c=lines.filter(x=>lnKey(x.name)===k);
+    if(kvm&&c.length>1)c=c.filter(x=>+x.kv===+kvm[1]);   // '345kV 신온산-남울산 25호 …' 처럼 kV를 적으면 그 선로
+    if(!c.length){const c2=lines.filter(x=>sameLine(nm,x.name));if(c2.length===1)c=c2;else if(c2.length>1){const c3=c2.filter(x=>x.towers.some(d=>labKey(d.label)===labKey(no)));c=c3.length===1?c3:[];if(!c.length)return {amb:nm};}}
+    if(c.length>1){const c3=c.filter(x=>x.towers.some(d=>labKey(d.label)===labKey(no)));if(c3.length===1)return {l:c3[0]};return {amb:nm};}
+    if(c.length===1)return {l:c[0]};
+    if(nm0===names[0]&&/[가-힣]/.test(nm))return {none:nm};}
+  return {};}
 gid('bulkBtn').addEventListener('click',()=>{
-  const l=ALL?null:cur(); if(!l||!l.towers){say('먼저 위에서 선로 하나를 고르세요 (전체 선로 보기에서는 안 돼요)');return;}
+  const l=ALL?null:cur();   // v21.90: 전체 선로 보기에서도 됨 (파일 이름의 선로명으로 나눠 넣음)
   if(!canEdit()){say(RO_MSG);return;}
   seqModal((bx,close)=>{
-    bx.append(el('p',null,`📷 ${l.name} 사진 한번에 넣기`));
+    bx.append(el('p',null,`📷 사진 한번에 넣기 · 여러 선로 한꺼번에`));
+    bx.append(el('p','note',`파일 이름 앞의 선로명(예: 신울산-태화 10호 …)으로 선로를 알아서 나눠 넣어요. 선로명이 없는 사진은 ${l?'지금 고른 '+LN(l)+'에':'넣지 않고 건너뛰어요 (선로 하나를 골라 두면 그 선로에)'} 넣어요.`));
     bx.append(el('p','note','파일 이름에 철탑 번호와 항목이 있으면 그 철탑의 그 칸에 자동으로 들어가요. 고르는 순서·개수 상관없어요.'));
     const ol=el('div','sq-list');
-    ['No23_01_애자련_#1_전원측_하단.jpg  (드론 기별촬영 앱)','23호 애자련 #2 부하측 상단.jpg','No.23 기초부지.jpg · No.23 번호찰.jpg','81~82 전경.jpg → 81호 부하측 전경 · 82~81 전경.jpg → 82호 전원측 전경','No.23 OPGW 중앙.jpg · No.23 전경 전원측.jpg','신울산-태화 10호 #1 상단 내측 애자련.jpg  (회사 양식 · 선로명이 다르면 건너뜀)','신울산-태화 6호 6-7 전경.jpg → 6호 부하측 전경 · No.6 = 6호'].forEach(x=>ol.append(el('div','sq-row',x)));
+    ['No23_01_애자련_#1_전원측_하단.jpg  (드론 기별촬영 앱)','23호 애자련 #2 부하측 상단.jpg','No.23 기초부지.jpg · No.23 번호찰.jpg','81~82 전경.jpg → 81호 부하측 전경 · 82~81 전경.jpg → 82호 전원측 전경','No.23 OPGW 중앙.jpg · No.23 전경 전원측.jpg','신울산-태화 10호 #1 상단 내측 애자련.jpg  (회사 양식 · 선로명으로 그 선로에)','신울산-태화 6호 6-7 전경.jpg → 6호 부하측 전경 · No.6 = 6호'].forEach(x=>ol.append(el('div','sq-row',x)));
     bx.append(el('p','err','⚠ 꼭 "내 파일·파일 관리자"에서 폴더(예: 다운로드/기별촬영)를 열어 고르세요. 갤러리에서 고르면 이름이 숫자로 바뀌어 칸을 못 찾아요.'));
     bx.append(ol,el('p','note','이름 뒤에 (1)·(2)가 붙은 사진은 같은 칸에 여러 장으로 들어가요. 이미 있는 사진은 지우지 않고, 똑같은 파일은 다시 올리지 않아요.'));
     const go=el('button','primary','🖼️ 사진 고르기'); go.type='button';
-    go.onclick=()=>{bulkLine=l.id;close();bulkIn.value='';bulkIn.click();};
+    go.onclick=()=>{bulkLine=l?l.id:'*';close();bulkIn.value='';bulkIn.click();};
+    const gd=el('button','ghost','📁 폴더째 고르기 (컴퓨터)'); gd.type='button';
+    gd.onclick=()=>{bulkLine=l?l.id:'*';close();bulkDir.value='';bulkDir.click();};
     const no=el('button','ghost','닫기'); no.type='button'; no.onclick=close;
     // v21.42: 같은 칸에 같은 파일 이름으로 두 번 들어간 사진 정리 (먼저 올린 것만 남김)
     const dup=el('button','ghost','🧹 이 선로의 중복 사진 정리'); dup.type='button';
-    dup.onclick=async()=>{
+    dup.onclick=async()=>{if(!l)return;
       const ids=new Set(l.towers.map(d=>d.id)), seen=new Set(), gone=[];
       photos.filter(p=>ids.has(p.towerId)&&p.name).sort((a,b)=>(a.at||0)-(b.at||0)).forEach(p=>{const k=p.towerId+'|'+p.slot+'|'+p.name;if(seen.has(k))gone.push(p);else seen.add(k);});
       if(!gone.length){say('중복 사진이 없어요');return;}
@@ -4313,13 +4374,15 @@ gid('bulkBtn').addEventListener('click',()=>{
       for(const p of gone){say(`정리 중… ${++n}/${gone.length}`,true);try{await deletePhoto(p,true);}catch(e){console.warn(e);}}
       await pullPhotos(true); say(`중복 사진 ${gone.length}장을 지웠어요`);
     };
-    bx.append(go,dup,no);
+    bx.append(go,gd);if(l)bx.append(dup);bx.append(no);
   });
 });
-bulkIn.addEventListener('change',async()=>{
+bulkDir.addEventListener('change',()=>bulkGo(bulkDir));
+bulkIn.addEventListener('change',()=>bulkGo(bulkIn));
+async function bulkGo(inp){
   const lid=bulkLine; bulkLine=null;
-  const files=[...(bulkIn.files||[])].filter(x=>(!x.type||x.type.startsWith('image/'))&&!/\.(zip|pdf|xlsx?|docx?|txt|csv)$/i.test(x.name||'')); bulkIn.value='';
-  const l=lines.find(x=>x.id===lid); if(!l||!files.length) return;
+  const files=[...(inp.files||[])].filter(x=>(!x.type||x.type.startsWith('image/'))&&!/\.(zip|pdf|xlsx?|docx?|txt|csv)$/i.test(x.name||'')); inp.value='';
+  const l0=lines.find(x=>x.id===lid)||null; if(!lid||!files.length) return;
   if(files.every(f=>/^[0-9_\-]+\.(jpe?g|png|heic|webp)$/i.test(f.name||''))){
     seqModal((bx,close)=>{
       bx.append(el('p',null,'사진 이름을 못 읽었어요'));
@@ -4330,13 +4393,17 @@ bulkIn.addEventListener('change',async()=>{
     return;
   }
   if(!canEdit()){say(RO_MSG);return;}
-  const byLab=new Map(l.towers.map(d=>[labKey(d.label),d]));
+  const BL=new Map(), byLabOf=x=>{if(!BL.has(x))BL.set(x,new Map(x.towers.map(d=>[labKey(d.label),d])));return BL.get(x);};
   const plan=[], bad=[], used=new Set();
   for(const f of files){
     const tl=towerFromName(f.name);
     if(!tl){bad.push(f.name+' · 철탑 번호 없음');continue;}
-    {const lp=lineFromName(f.name);if(lp&&!sameLine(lp,l.name)){bad.push(f.name+' · 다른 선로 ('+lp+')');continue;}}   // v21.81
-    const d=byLab.get(labKey(tl)); if(!d){bad.push(f.name+` · 이 선로에 No.${tl} 없음`);continue;}
+    const pk=bulkPickLine(f,tl);   // v21.90: 사진마다 선로를 파일 이름으로
+    if(pk.amb){bad.push(f.name+` · 선로 '${pk.amb}'가 여러 개라 못 고름`);continue;}
+    if(pk.none){bad.push(f.name+` · 앱에 없는 선로 (${pk.none})`);continue;}
+    const l=pk.l||l0; if(!l){bad.push(f.name+' · 파일 이름에 선로명 없음');continue;}
+    const byLab=byLabOf(l);
+    const d=byLab.get(labKey(tl)); if(!d){bad.push(f.name+` · ${LN(l)}에 No.${tl} 없음`);continue;}
     const ord=seqOrder({d}); let sid=slotByName(f.name,ord);
     const sp=spanFromName(f.name)||spanAfterHo(f.name);
     if(sp&&/전경/.test(NFC(f.name))&&!/전원|부하|#[12]측/.test(NFC(f.name))){   // 81~82 전경: 82호가 선로에서 뒤쪽(번호 진행 방향)이면 부하측, 앞쪽이면 전원측
@@ -4350,10 +4417,10 @@ bulkIn.addEventListener('change',async()=>{
     const key=d.id+'|'+sid+'|'+f.name;
     if(used.has(key)||photosOf(d.id,sid).some(p=>(p.name||'')===f.name)){bad.push(f.name+' · 같은 사진이 이미 있음');continue;}
     const nth=plan.filter(x=>x.d===d&&x.sid===sid).length+photosOf(d.id,sid).length;
-    used.add(key); plan.push({d,sid,name:`No.${d.label} ${sl.name}`+(nth?` (${nth+1}번째 장)`:''),file:f});
+    used.add(key); plan.push({l,d,sid,name:`${LN(l)} No.${d.label} ${sl.name}`+(nth?` (${nth+1}번째 장)`:''),file:f});
   }
   // v21.40: 철탑 순서 → 칸 → 파일 이름 순으로 올림 (결과 목록도 그 순서)
-  plan.sort((a,b)=>(l.towers.indexOf(a.d)-l.towers.indexOf(b.d))||(a.sid<b.sid?-1:a.sid>b.sid?1:0)||a.file.name.localeCompare(b.file.name,'ko',{numeric:true}));
+  plan.sort((a,b)=>String(LN(a.l)).localeCompare(String(LN(b.l)),'ko',{numeric:true})||(a.l.towers.indexOf(a.d)-a.l.towers.indexOf(b.d))||(a.sid<b.sid?-1:a.sid>b.sid?1:0)||a.file.name.localeCompare(b.file.name,'ko',{numeric:true}));
   { const cnt={}; plan.forEach(it=>{const k=it.d.id+'|'+it.sid;const base=photosOf(it.d.id,it.sid).length;cnt[k]=(cnt[k]==null?base:cnt[k])+1;it.name=it.name.replace(/ \(\d+번째 장\)$/,'')+(cnt[k]>1?` (${cnt[k]}번째 장)`:'');}); }
   const done=[]; let err=null, step='';
   try{
@@ -4362,13 +4429,13 @@ bulkIn.addEventListener('change',async()=>{
       step='사진 줄이기'; const blob=await shrink(it.file);
       const pid='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7), path=it.d.id+'/'+pid+'.jpg';
       step='사진 올리기';
-      const r=await putPhoto({pid,path,blob,tid:it.d.id,lineId:l.id,slot:it.sid,name:it.file.name||'',at:Date.now()+i,replace:false});
+      const r=await putPhoto({pid,path,blob,tid:it.d.id,lineId:it.l.id,slot:it.sid,name:it.file.name||'',at:Date.now()+i,replace:false});
       done.push({name:it.name+(r==='queued'?' (📵 휴대폰에 보관 · 연결되면 올림)':''),p:{id:pid,path}});
     }
   }catch(e){console.error(e);err=`${step}: ${(e&&(e.message||e.error))||e}`;}
   try{await pullPhotos(true);}catch(_){}
   seqDone(done,0,err,bad);
-});
+}
 function seqDone(done,extra,err,skipped){
   document.getElementById('toast').hidden=true;
   seqModal((bx,close)=>{
