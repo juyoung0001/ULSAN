@@ -3584,7 +3584,7 @@ const ITEMS=[
 {id:"gnd",label:"매설지선",cond:"gnd"},
 {id:"fprot",label:"기초보호설비",cond:"fpOn"},
 {id:"slope",label:"산복 사면",sides:[["up","위쪽 사면"],["down","아래쪽 사면"]],cond:"sanbok"},
-{id:"num_plate",label:"번호찰",extra:[["danger","⚠ 위험표시찰"]]},
+{id:"num_plate",label:"번호찰",extra:[["danger","⚠ 위험표시찰"],["air_src","✈ 항공번호찰 전원측"],["air_load","✈ 항공번호찰 부하측"]]},
 {id:"nat_plate",label:"국가지점 번호찰"},
 {id:"insulator",label:"애자련",sides:S12,optSides:SUP,nums:true},
 {id:"insulator_year",label:"애자년도",sides:S12,optSides:SUP,nums:true},
@@ -3594,7 +3594,7 @@ const ITEMS=[
 {id:"opgw_box",label:"OPGW 함체",wire:"OPGW"},
 {id:"power_line",label:"전력선 종류"},
 {id:"sp_type",label:"SP 종류"},
-{id:"v_line",label:"수직구명줄",sides:SL,legs:{src:["A","D"],load:["B","C"]},sub:[["clamp","하부클램프"]]},
+{id:"v_line",label:"수직구명줄",sides:SL,legs:{src:["A","D"],load:["B","C"]},sub:[["clamp","하부클램프"],["clamp_top","상단클램프"],["clamp_mid","중간클램프"]]},
 {id:"h_line",label:"수평구명줄",sides:[["1_src","#1 전원측"],["1_load","#1 부하측"],["mid_src","중앙 전원측"],["mid_load","중앙 부하측"],["2_src","#2 전원측"],["2_load","#2 부하측"]]},
 {id:"air_light",label:"항공장애등",sides:SL,cat:AIR},
 {id:"air_light_box",label:"항공장애등 함체",cat:AIR,input:"제작사 입력"}
@@ -3605,6 +3605,7 @@ const slotsFor=tp=>ITEMS.filter(i=>inType(i,tp)).flatMap(slotsOf);
 // 선로의 가공지선 종류에 맞는 항목만 (예전에 올린 사진이 있으면 계속 보여줌)
 const okItem=(i,t,tp)=>inType(i,tp)&&((!i.wire||lineHas(cur(),i.wire))&&(!i.cond||t.d[i.cond])||slotsOf(i).some(s=>photosOf(t.d.id,s.id).length));
 const allSlots=ITEMS.flatMap(slotsOf);
+const extraSlot=sid=>{for(const i of ITEMS)for(const [x,nm] of (i.extra||[]))if(i.id+'_'+x===sid)return {id:sid,name:nm.replace(/^[^가-힣A-Za-z#]+/,'')};return null;};   // v21.82
 const itemOf=id=>ITEMS.find(x=>x.id===id);
 const pType=t=>(t.aviation||t.lamp)?'항공':t.tension?'내장':'현수';
 let PQ_LIST=[];   // v21.23: 휴대폰에 보관 중인(아직 못 올린) 사진도 칸에 보이게
@@ -4129,14 +4130,15 @@ function seqSetup(){
   });
 }
 // v21.31: 파일 이름 → 칸 (드론 기별촬영 앱 이름 규칙)
-const seqNorm=s=>String(s||'').replace(/\.[a-z0-9]+$/i,'').replace(/^[^#]*?(?=no\.?\s*_?\d)/i,'').replace(/^[^#]*?(?=\d+(?:-\d+)?\s*호)/,'').replace(/\s*\(\d+\)$/,'').replace(/^(no\.?\s*\d+(-\d+)?|\d+(-\d+)?\s*호)[_\s-]*/i,'').replace(/^\d{1,3}[_\s-]+/,'').replace(/[\s_()\-]+/g,'').replace(/전원측/g,'전원').replace(/부하측/g,'부하').toUpperCase();   // v21.39: '측'은 있어도 없어도 같게
+const NFC=s=>{s=String(s||'');try{return s.normalize('NFC');}catch(e){return s;}};
+const seqNorm=s=>NFC(s).replace(/\.[a-z0-9]+$/i,'').replace(/^[^#]*?(?=no\.?\s*_?\d)/i,'').replace(/^[^#]*?(?=\d+(?:-\d+)?\s*호)/,'').replace(/\s*\(\d+\)$/,'').replace(/^(no\.?\s*\d+(-\d+)?|\d+(-\d+)?\s*호)[_\s-]*/i,'').replace(/^\d{1,3}[_\s-]+/,'').replace(/[\s_()\-]+/g,'').replace(/전원측/g,'전원').replace(/부하측/g,'부하').toUpperCase();   // v21.39: '측'은 있어도 없어도 같게
 function slotByName(fname,ord){
   const n=seqNorm(fname); if(!n) return null;
   // v21.38: 순번표에 없는 칸도 이름으로 (항공장애등·고광도, 함체·제어함, OPGW 여장·함체, 매설지선 등)
   const sd=/전원/.test(n)?'src':/부하/.test(n)?'load':null;
   if(/(제어함|함체|제어반)/.test(n)&&/(고광도|항공|장애|저광도|중광도)/.test(n)) return 'air_light_box';
   // v21.81: 회사 양식 '저광도2(A-C)' — 다리 기호로 쪽 구분 (A·D = 전원측, B·C = 부하측, 처음 글자 기준)
-  if(/(고광도|중광도|저광도|항공장애등|장애등|항공등)/.test(n)){const lg=String(fname||'').match(/\(\s*([A-D])\s*[-~,·]?\s*([A-D])?\s*\)/i);
+  if(/(고광도|중광도|저광도|항공장애등|장애등|항공등)/.test(n)){const lg=NFC(fname).replace(/\.[a-z0-9]+$/i,'').match(/(?:^|[\s_(])([A-D])\s*[-~,·]\s*([A-D])(?=$|[\s_)])/i)||NFC(fname).match(/\(\s*([A-D])\s*\)/i);
     const ls=lg?(/[AD]/i.test(lg[1])?'src':'load'):null; return 'air_light_'+(sd||ls||'src');}
   if(/OPGW/.test(n)&&/여장/.test(n)) return 'opgw_extra';
   if(/OPGW/.test(n)&&/(함체|접속함)/.test(n)) return 'opgw_box';
@@ -4144,18 +4146,25 @@ function slotByName(fname,ord){
   if(/기초보호/.test(n)) return 'fprot';
   if(/국가지점/.test(n)) return 'nat_plate';
   if(/위험(표시)?찰/.test(n)) return 'num_plate_danger';
-  if(n==='번호찰') return 'num_plate';   // v21.81: 회사 양식 '위험찰'
+  if(/항공번호찰/.test(n)) return 'num_plate_air_'+(sd||'src');   // v21.82
+  if(n==='번호찰') return 'num_plate';
   if(/전력선종류/.test(n)) return 'power_line';
   if(/SP종류/.test(n)) return 'sp_type';
   if(/전경/.test(n)) return /#1측/.test(n)?'view_s1':/#2측/.test(n)?'view_s2':/전원/.test(n)?'view_src':/부하/.test(n)?'view_load':'skip';
   const pos=/전원/.test(n)?'src':/중앙/.test(n)?'mid':/부하/.test(n)?'load':null;
   if(/지지/.test(n)&&!/OPGW|GW/.test(n)) return (/년도/.test(n)?'insulator_year':'insulator')+'_sup'+(/#2|2회선/.test(n)?'_2':'')+'_'+(pos||'src');   // v21.65: 지지애자 (#1·#2, 전원·중앙·부하)
   // v21.81: 회사 양식 — '#1 상단 내측 애자련' · '#1 상단 외측 애자련' · '#1 상단 애자련' → 그 층 칸(전원/부하 없으면 전원측)에 여러 장
-  if(/애자련/.test(n)&&/(상단|중단|하단)/.test(n)&&!/년도/.test(n)){const tr=/하단/.test(n)?'d_':/중단/.test(n)?'m_':'';return 'insulator_'+tr+(/#2|2회선/.test(n)?'2_':'')+(sd||'src');}
+  if(/애자(련|년도|연도)/.test(n)&&/(상단|중단|하단)/.test(n)){const tr=/하단/.test(n)?'d_':/중단/.test(n)?'m_':'';return (/(년도|연도)/.test(n)?'insulator_year_':'insulator_')+tr+(/#2|2회선/.test(n)?'2_':'')+(sd||'src');}   // v21.82: '#1 상단 애자년도 (KRI 2016.2)'
+  // v21.82: 수평구명줄 — #1·#2·중앙 (없으면 #1)
+  if(/수평/.test(n)&&/구명줄/.test(n)) return 'h_line_'+(/#2/.test(n)?'2':/중앙/.test(n)?'mid':'1')+'_'+(sd||'src');
+  // v21.82: 수직 클램프 — 하단(하부) · 상단 · 중간(N번)
+  if(/클램프/.test(n)&&!/수평/.test(n)) return 'v_line_'+(sd||'src')+(/(상단|상부)/.test(n)?'_clamp_top':/중간/.test(n)?'_clamp_mid':'_clamp');
+  // v21.82: '#1 가공 전원' = 가공지선(GW)
+  if(/가공/.test(n)&&!/OPGW/.test(n)&&pos) return 'gw_'+pos;
   // v21.81: '상부 부하측' · '부하측 상부' · 그냥 '부하'/'전원' → 상부
   if(/상부/.test(n)&&!/애자|OPGW|GW/.test(n)) return 'top_'+(sd||'src');
   if(n==='전원'||n==='부하') return 'top_'+sd;
-  if(/구명줄|클램프/.test(n)&&!/수평/.test(n)&&sd) return 'v_line_'+sd+(/클램프/.test(n)?'_clamp':'');
+  if(/구명줄/.test(n)&&!/수평/.test(n)) return 'v_line_'+(sd||'src');
   if(/OPGW/.test(n)&&pos) return 'opgw_'+pos;
   if(/(^|[^P])GW/.test(n)&&pos&&!/애자련/.test(n)) return 'gw_'+pos;
   if(/기초부지/.test(n)) return 'base';
@@ -4238,13 +4247,19 @@ seqIn.addEventListener('change',async()=>{
 /* v21.33: 선로 전체 사진 한번에 — 파일 이름에 철탑 번호와 항목이 있으면 그 철탑·그 칸에 자동으로
    예) No23_01_애자련_#1_전원측_하단.jpg (드론 기별촬영 앱) · 23호 애자련 #2 부하측 상단.jpg · No.23 기초부지.jpg */
 // v21.35: "81~82 전경" = 81호에서 82호 쪽(경간) → 81호 철탑의 그쪽 전경 칸
-const spanFromName=fn=>{const m=String(fn||'').replace(/\.[a-z0-9]+$/i,'').match(/(?:no\.?\s*)?(\d+(?:-\d+)?)\s*호?\s*[~∼〜]\s*(?:no\.?\s*)?(\d+(?:-\d+)?)/i);return m?[m[1],m[2]]:null;};
-const towerFromName=fn=>{const sp=spanFromName(fn);if(sp)return sp[0];const n=String(fn||'').replace(/\.[a-z0-9]+$/i,'');
+const spanFromName=fn=>{const m=NFC(fn).replace(/\.[a-z0-9]+$/i,'').match(/(?:no\.?\s*)?(\d+(?:-\d+)?)\s*호?\s*[~∼〜]\s*(?:no\.?\s*)?(\d+(?:-\d+)?)/i);return m?[m[1],m[2]]:null;};
+const towerFromName=fn=>{const sp=spanFromName(fn);if(sp)return sp[0];const n=NFC(fn).replace(/\.[a-z0-9]+$/i,'');
   const m=n.match(/no\.?\s*_?(\d+(?:-\d+)?)/i)||n.match(/(\d+(?:-\d+)?)\s*호/);return m?m[1]:null;};
 // v21.81: 회사 양식 '신울산-태화 10호 …' 의 앞부분 선로명
-const lineFromName=fn=>{const m=String(fn||'').replace(/\.[a-z0-9]+$/i,'').match(/^(.*?)\s*\d+(?:-\d+)?\s*호/);const p=m?m[1].replace(/[\s_\-]+$/,'').trim():'';return /[가-힣]/.test(p)?p:'';};
+const lineFromName=fn=>{const m=NFC(fn).replace(/\.[a-z0-9]+$/i,'').match(/^(.*?)\s*(?:\d+(?:-\d+)?\s*호|no\.?\s*_?\d)/i);const p=m?m[1].replace(/[\s_\-]+$/,'').trim():'';return /[가-힣]/.test(p)?p:'';};
 const lnKey=s=>stripTL(s).replace(/(선로|T\/?L)/gi,'').replace(/[\s_\-~·.()]/g,'');
 const sameLine=(a,b)=>{const x=lnKey(a),y=lnKey(b);return !!x&&!!y&&(x===y||x.includes(y)||y.includes(x));};
+// v21.82: 회사 양식 경간 전경 '신울산-태화 6호 6-7 전경' (가지 번호면 '6-1호 6-1-7 전경') → [6, 7]
+const spanAfterHo=fn=>{const n=NFC(fn).replace(/\.[a-z0-9]+$/i,'');if(!/전경/.test(n))return null;const tl=towerFromName(fn);if(!tl)return null;
+  const m=n.match(/(?:\d+(?:-\d+)?\s*호|no\.?\s*_?\d+(?:-\d+)?)\s*[_\s]+([\d\-~∼〜\s]+?)\s*[_\s]*전경/i);if(!m)return null;
+  const r=m[1].replace(/\s/g,'');
+  for(const sep of ['~','∼','〜','-']){if(r.startsWith(tl+sep)){const to=r.slice(tl.length+1);if(/^\d+(-\d+)?$/.test(to))return [tl,to];}}
+  return null;};
 const labKey=s=>String(s||'').replace(/[^0-9-]/g,'').replace(/^0+(?=\d)/,'');
 // v21.36: 갤러리(사진 선택기)는 파일 이름을 숫자(20884.jpg)로 바꿔 보내서 이름을 못 읽음 → 파일 관리자로 열리게 accept 없음
 const bulkIn=document.createElement('input'); bulkIn.type='file'; bulkIn.multiple=true;
@@ -4257,7 +4272,7 @@ gid('bulkBtn').addEventListener('click',()=>{
     bx.append(el('p',null,`📷 ${l.name} 사진 한번에 넣기`));
     bx.append(el('p','note','파일 이름에 철탑 번호와 항목이 있으면 그 철탑의 그 칸에 자동으로 들어가요. 고르는 순서·개수 상관없어요.'));
     const ol=el('div','sq-list');
-    ['No23_01_애자련_#1_전원측_하단.jpg  (드론 기별촬영 앱)','23호 애자련 #2 부하측 상단.jpg','No.23 기초부지.jpg · No.23 번호찰.jpg','81~82 전경.jpg → 81호 부하측 전경 · 82~81 전경.jpg → 82호 전원측 전경','No.23 OPGW 중앙.jpg · No.23 전경 전원측.jpg','신울산-태화 10호 #1 상단 내측 애자련.jpg  (회사 양식 · 선로명이 다르면 건너뜀)'].forEach(x=>ol.append(el('div','sq-row',x)));
+    ['No23_01_애자련_#1_전원측_하단.jpg  (드론 기별촬영 앱)','23호 애자련 #2 부하측 상단.jpg','No.23 기초부지.jpg · No.23 번호찰.jpg','81~82 전경.jpg → 81호 부하측 전경 · 82~81 전경.jpg → 82호 전원측 전경','No.23 OPGW 중앙.jpg · No.23 전경 전원측.jpg','신울산-태화 10호 #1 상단 내측 애자련.jpg  (회사 양식 · 선로명이 다르면 건너뜀)','신울산-태화 6호 6-7 전경.jpg → 6호 부하측 전경 · No.6 = 6호'].forEach(x=>ol.append(el('div','sq-row',x)));
     bx.append(el('p','err','⚠ 꼭 "내 파일·파일 관리자"에서 폴더(예: 다운로드/기별촬영)를 열어 고르세요. 갤러리에서 고르면 이름이 숫자로 바뀌어 칸을 못 찾아요.'));
     bx.append(ol,el('p','note','이름 뒤에 (1)·(2)가 붙은 사진은 같은 칸에 여러 장으로 들어가요. 이미 있는 사진은 지우지 않고, 똑같은 파일은 다시 올리지 않아요.'));
     const go=el('button','primary','🖼️ 사진 고르기'); go.type='button';
@@ -4299,14 +4314,14 @@ bulkIn.addEventListener('change',async()=>{
     {const lp=lineFromName(f.name);if(lp&&!sameLine(lp,l.name)){bad.push(f.name+' · 다른 선로 ('+lp+')');continue;}}   // v21.81
     const d=byLab.get(labKey(tl)); if(!d){bad.push(f.name+` · 이 선로에 No.${tl} 없음`);continue;}
     const ord=seqOrder({d}); let sid=slotByName(f.name,ord);
-    const sp=spanFromName(f.name);
-    if(sp&&/전경/.test(f.name)&&!/전원|부하|#[12]측/.test(f.name)){   // 81~82 전경: 82호가 선로에서 뒤쪽(번호 진행 방향)이면 부하측, 앞쪽이면 전원측
+    const sp=spanFromName(f.name)||spanAfterHo(f.name);
+    if(sp&&/전경/.test(NFC(f.name))&&!/전원|부하|#[12]측/.test(NFC(f.name))){   // 81~82 전경: 82호가 선로에서 뒤쪽(번호 진행 방향)이면 부하측, 앞쪽이면 전원측
       const i1=l.towers.indexOf(d), d2=byLab.get(labKey(sp[1])), i2=d2?l.towers.indexOf(d2):-1;
       sid=i2<0?null:(i2>i1?'view_load':'view_src');
       if(!sid){bad.push(f.name+` · 이 선로에 No.${sp[1]} 없음`);continue;}
     }
     if(!sid||sid==='skip'){bad.push(f.name+' · 항목 이름을 모름');continue;}
-    const sl=ord.find(x=>x.id===sid)||(a=>a&&{id:a.id,name:a.label})(allSlots.find(x=>x.id===sid)); if(!sl){bad.push(f.name+' · 이 선로에 없는 항목');continue;}
+    const sl=ord.find(x=>x.id===sid)||(a=>a&&{id:a.id,name:a.label})(allSlots.find(x=>x.id===sid))||extraSlot(sid); if(!sl){bad.push(f.name+' · 이 선로에 없는 항목');continue;}
     // v21.34: 같은 칸 이름에 (1)(2)가 붙은 사진은 같은 칸에 여러 장으로 · 똑같은 파일 이름이 이미 그 칸에 있으면 건너뜀(두 번 올리기 방지)
     const key=d.id+'|'+sid+'|'+f.name;
     if(used.has(key)||photosOf(d.id,sid).some(p=>(p.name||'')===f.name)){bad.push(f.name+' · 같은 사진이 이미 있음');continue;}
