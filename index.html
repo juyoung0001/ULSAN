@@ -2961,6 +2961,11 @@ function mapAll(){
     const mid=gp[Math.floor(gp.length/2)].gps;
     MP.label(mapLayer,mid,`<div class="tlab" style="background:${c};color:#111;border-color:#fff">${esc(LN(l))}</div>`,{pop});
   });
+  // v21.95: 불러온 GPX 경로도 전체 지도에 같이 표시 (모든 선로)
+  lines.forEach(l=>(l.patrols||[]).forEach(r=>{if(r.gpx&&r.trk&&r.trk.length>1){const c=r.color||'#7e57c2',nm=esc(r.name||'GPX 경로');
+    MP.line(mapLayer,r.trk,{color:c,weight:4,opacity:.9},'<b>'+nm+'</b><br>'+esc(LN(l))+' · '+kmT(r.m||0)+(r.date?' · '+esc(r.date):''));
+    MP.label(mapLayer,r.trk[Math.floor(r.trk.length/2)],'<div class="tlab" style="background:'+c+'">'+nm+'</div>',{pop:'<b>'+nm+'</b><br>'+esc(LN(l))+'<br>'+kmT(r.m||0)+'<br><button data-gpxdel="'+esc(r.id)+'">🗑 경로 삭제</button>'});
+    r.trk.forEach(pt=>pts.push(pt));}}));
   mapLive();
   if(pts.length)MP.fit(pts,14);else{MP.view([35.33,129.03],11);ttl.textContent+=' · 위치 찍힌 철탑 없음';}
 }
@@ -3087,9 +3092,11 @@ function gpxParse(txt,fname){
 function gpxPanelDraw(){
   const box=document.getElementById('gpxPanel'),l=cur(); if(!l)return;
   const list=(l.patrols||[]).filter(r=>r.gpx);
-  box.innerHTML='<div style="display:flex;gap:6px;align-items:center"><button class="primary" type="button" id="gpxAdd">📥 GPX 파일 불러오기</button><span class="note" style="margin:0;font-size:12.5px;flex:1">'+esc(LN(l))+' 선로에 저장돼요 · 지도에만 표시</span><button class="ghost" type="button" id="gpxClose">닫기</button></div>'
+  const pick=ALL?'<div style="display:flex;gap:6px;align-items:center"><span class="note" style="margin:0;font-size:12.5px">저장할 선로</span><select id="gpxLine" style="flex:1;min-width:0">'+lines.slice().sort((a,b)=>String(LN(a)).localeCompare(String(LN(b)),'ko',{numeric:true})).map(x=>'<option value="'+esc(x.id)+'"'+(x.id===l.id?' selected':'')+'>'+esc(x.kv+'kV '+LN(x))+'</option>').join('')+'</select></div>':'';   // v21.95
+  box.innerHTML=pick+'<div style="display:flex;gap:6px;align-items:center"><button class="primary" type="button" id="gpxAdd">📥 GPX 파일 불러오기</button><span class="note" style="margin:0;font-size:12.5px;flex:1">'+esc(LN(l))+' 선로에 저장돼요 · 지도에만 표시</span><button class="ghost" type="button" id="gpxClose">닫기</button></div>'
    +(list.length?list.map(r=>'<div style="display:flex;gap:6px;align-items:center"><span style="width:12px;height:12px;border-radius:50%;background:'+(r.color||'#7e57c2')+';flex:none"></span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><b>'+esc(r.name||'GPX 경로')+'</b> <span style="color:#777;font-size:12px">'+kmT(r.m||0)+'</span></span><button class="btn" type="button" data-gpxren="'+esc(r.id)+'">✎ 이름</button><button class="btn" type="button" data-gpxdel="'+esc(r.id)+'">🗑</button></div>').join(''):'<div class="note" style="margin:0">불러온 GPX 경로가 없어요.</div>');
   box.querySelector('#gpxAdd').onclick=()=>document.getElementById('gpxFile').click();
+  {const gl=box.querySelector('#gpxLine');if(gl)gl.onchange=()=>{curId=gl.value;gpxPanelDraw();};}
   box.querySelector('#gpxClose').onclick=()=>{box.hidden=true;};
 }
 async function gpxImport(files){
