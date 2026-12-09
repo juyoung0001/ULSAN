@@ -4306,7 +4306,11 @@ seqIn.addEventListener('change',async()=>{
    예) No23_01_애자련_#1_전원측_하단.jpg (드론 기별촬영 앱) · 23호 애자련 #2 부하측 상단.jpg · No.23 기초부지.jpg */
 // v21.35: "81~82 전경" = 81호에서 82호 쪽(경간) → 81호 철탑의 그쪽 전경 칸
 const spanFromName=fn=>{const m=NFC(fn).replace(/\.[a-z0-9]+$/i,'').match(/(?:no\.?\s*)?(\d+(?:-\d+)?)\s*호?\s*[~∼〜]\s*(?:no\.?\s*)?(\d+(?:-\d+)?)/i);return m?[m[1],m[2]]:null;};
-const towerFromName=fn=>{const sp=spanFromName(fn);if(sp)return sp[0];const n=NFC(fn).replace(/\.[a-z0-9]+$/i,'');
+// v21.91: 회사 양식 경간 전경 '3-2호 전경' · '3-4호 전경' · '1-ST 전경' → 앞번호 철탑 · 번호가 늘면 부하측, 줄거나 ST 등 글자면 전원측
+const spanCo=fn=>{const n=NFC(fn).replace(/\.[a-z0-9]+$/i,'');if(!/전경/.test(n)||/전원|부하|#[12]\s*측/.test(n))return null;
+  const m=n.match(/(\d+)\s*[-~∼〜]\s*(\d+|[A-Za-z]+)\s*호?\s*[_\s]*전경/);if(!m)return null;
+  const a=+m[1],b=/^\d+$/.test(m[2])?+m[2]:null;return {tower:String(a),sid:b!=null&&b>a?'view_load':'view_src'};};
+const towerFromName=fn=>{const co=spanCo(fn);if(co)return co.tower;const sp=spanFromName(fn);if(sp)return sp[0];const n=NFC(fn).replace(/\.[a-z0-9]+$/i,'');
   const m=n.match(/no\.?\s*_?(\d+(?:-\d+)?)/i)||n.match(/(\d+(?:-\d+)?)\s*호/);return m?m[1]:null;};
 // v21.81: 회사 양식 '신울산-태화 10호 …' 의 앞부분 선로명
 const lineFromName=fn=>{const m=NFC(fn).replace(/\.[a-z0-9]+$/i,'').match(/^(.*?)\s*(?:\d+(?:-\d+)?\s*호|no\.?\s*_?\d)/i);const p=m?m[1].replace(/[\s_\-]+$/,'').trim():'';return /[가-힣]/.test(p)?p:'';};
@@ -4405,7 +4409,8 @@ async function bulkGo(inp){
     const byLab=byLabOf(l);
     const d=byLab.get(labKey(tl)); if(!d){bad.push(f.name+` · ${LN(l)}에 No.${tl} 없음`);continue;}
     const ord=seqOrder({d}); let sid=slotByName(f.name,ord);
-    const sp=spanFromName(f.name)||spanAfterHo(f.name);
+    const co=spanCo(f.name); if(co)sid=co.sid;
+    const sp=co?null:(spanFromName(f.name)||spanAfterHo(f.name));
     if(sp&&/전경/.test(NFC(f.name))&&!/전원|부하|#[12]측/.test(NFC(f.name))){   // 81~82 전경: 82호가 선로에서 뒤쪽(번호 진행 방향)이면 부하측, 앞쪽이면 전원측
       const i1=l.towers.indexOf(d), d2=byLab.get(labKey(sp[1])), i2=d2?l.towers.indexOf(d2):-1;
       sid=i2<0?null:(i2>i1?'view_load':'view_src');
