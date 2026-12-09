@@ -4221,7 +4221,7 @@ function slotByName(fname,ord){
   if(/가공/.test(n)&&!/OPGW/.test(n)&&pos) return 'gw_'+pos;
   // v21.81: '상부 부하측' · '부하측 상부' · 그냥 '부하'/'전원' → 상부
   if(/상부/.test(n)&&!/애자|OPGW|GW/.test(n)) return 'top_'+(sd||'src');
-  if(n==='전원'||n==='부하') return 'top_'+sd;
+  if(/^(상부)?(전원|부하)측?$/.test(n.replace(/[\s_\-]/g,''))) return 'top_'+sd;   // v21.92: 상부전원·상부부하·전원·부하·전원측·부하측 만 있으면 상부
   if(/구명줄/.test(n)&&!/수평/.test(n)) return 'v_line_'+(sd||'src');
   if(/OPGW/.test(n)&&pos) return 'opgw_'+pos;
   if(/(^|[^P])GW/.test(n)&&pos&&!/애자련/.test(n)) return 'gw_'+pos;
