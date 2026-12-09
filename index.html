@@ -3761,6 +3761,17 @@ let navDepth=0, navSkip=false;
 const navArm=()=>{if(navDepth>=6)return;try{history.pushState({nav:navDepth+1},'');navDepth++;}catch(e){}};
 document.addEventListener('pointerdown',navArm,true);
 document.addEventListener('keydown',navArm,true);
+// v21.94: 키보드 ← → (↑ ↓) 로 철탑 번호 이동
+document.addEventListener('keydown',ev=>{
+  if(ev.ctrlKey||ev.altKey||ev.metaKey||ev.shiftKey)return;
+  const dir={ArrowLeft:-1,ArrowUp:-1,ArrowRight:1,ArrowDown:1}[ev.key]; if(!dir)return;
+  const a=document.activeElement; if(a&&(/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)||a.isContentEditable))return;
+  if(typeof ALL!=='undefined'&&ALL)return;
+  if(document.querySelector('.lg-modal,dialog[open]'))return;
+  if(!towers||!towers.length)return;
+  const i=selT?towers.indexOf(selT):-1, j=i<0?(dir>0?0:towers.length-1):Math.max(0,Math.min(towers.length-1,i+dir));
+  if(j===i)return; ev.preventDefault(); selectTower(towers[j],true);
+});
 window.addEventListener('popstate',()=>{
   navDepth=Math.max(0,navDepth-1);
   if(navSkip){navSkip=false;return;}
