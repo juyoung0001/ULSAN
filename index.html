@@ -504,7 +504,9 @@ function normLab(l){if(!l||!Array.isArray(l.towers))return;
   const cnt={};l.towers.forEach((d,i)=>{const k=P[i]?P[i].no:String(d.label).trim();cnt[k]=(cnt[k]||0)+1;});
   l.towers.forEach((d,i)=>{const r=P[i];if(!r||cnt[r.no]>1)return;   // 나눴을 때 번호가 겹치면 그대로 둠
     d.label=r.no;if(r.note&&!d.lnote)d.lnote=r.note;});}
-function normalize(l){normLab(l);l.towers.forEach(d=>{if(!d.id)d.id=rid();if(d.angDir==null)d.angDir='';if(d.angDeg==null)d.angDeg=0;if(['S','L'].some(x=>d['baitGW'+x]>0)){['S','L'].forEach(x=>{if(d['baitGW'+x]>0&&!(d['dmpGW'+x]>0))d['dmpGW'+x]=d['baitGW'+x];});d.gwKind='bait';}['S','L'].forEach(x=>delete d['baitGW'+x]);if(d.on_baitGW){d.on_dmpGW=true;delete d.on_baitGW;}if(d.dmpP>0&&d.dmpPS==null)d.dmpPS=d.dmpP;delete d.dmpP;if(d.dmpGW>0&&d.dmpGWS==null)d.dmpGWS=d.dmpGW;if(d.dmpOP>0&&d.dmpOPS==null)d.dmpOPS=d.dmpOP;delete d.dmpGW;delete d.dmpOP;if(d.danger==null)d.danger=false;d.label=String(d.label);if(d.kudzu==null)d.kudzu=false;if(d.sanbok==null)d.sanbok=false;if(d.land==null)d.land=d.urban?'urban':d.paddy?'paddy':'';delete d.urban;delete d.paddy;if(d.form==null)d.form='';if(d.ball==null)d.ball=false;if(d.ballN==null)d.ballN=0;if(d.ball1R==null&&d.ball1W==null&&d.ball2R==null&&d.ball2W==null){const r=d.ballR!=null?d.ballR:Math.ceil((d.ballN||0)/2),w=d.ballW!=null?d.ballW:Math.floor((d.ballN||0)/2);d.ball1R=r;d.ball1W=w;d.ball2R=0;d.ball2W=0;}['ball1R','ball1W','ball2R','ball2W'].forEach(k=>{if(d[k]==null)d[k]=0;});d.ballN=d.ball1R+d.ball1W+d.ball2R+d.ball2W;delete d.ballR;delete d.ballW;if(d.lamp===undefined)d.lamp=null;if(d.lamp==null)d.lampN=null;else if(!d.lampN)d.lampN=d.lampKind==='high'?{high:1,mid:0,low:0}:null;});l.name=stripTL(l.name);if(!KV_QUICK.includes(l.kv))l.kv=KV_QUICK.reduce((a,b)=>Math.abs(b-l.kv)<Math.abs(a-l.kv)?b:a);if(![2,4,6].includes(l.circuits))l.circuits=2;if(![1,2].includes(l.gw))l.gw=defGW(l.kv);if(!WT.includes(l.gw1))l.gw1='GW';if(!WT.includes(l.gw2))l.gw2='OPGW';if(!l.seed)l.seed=Math.round(Math.random()*90)+4;return l;}
+// v21.97: 번호 칸은 원래대로 '30 자 (모 …)' 통째로. 앞서 나눠졌던 설명(lnote)은 번호 칸으로 다시 합침 (번호 찾기는 앞 숫자만 봄)
+function unsplitLab(l){if(!l||!Array.isArray(l.towers))return;l.towers.forEach(d=>{if(d&&d.lnote){const t=String(d.label==null?'':d.label).trim();if(!t.includes(d.lnote))d.label=(t+' '+d.lnote).trim();delete d.lnote;}});}
+function normalize(l){unsplitLab(l);l.towers.forEach(d=>{if(!d.id)d.id=rid();if(d.angDir==null)d.angDir='';if(d.angDeg==null)d.angDeg=0;if(['S','L'].some(x=>d['baitGW'+x]>0)){['S','L'].forEach(x=>{if(d['baitGW'+x]>0&&!(d['dmpGW'+x]>0))d['dmpGW'+x]=d['baitGW'+x];});d.gwKind='bait';}['S','L'].forEach(x=>delete d['baitGW'+x]);if(d.on_baitGW){d.on_dmpGW=true;delete d.on_baitGW;}if(d.dmpP>0&&d.dmpPS==null)d.dmpPS=d.dmpP;delete d.dmpP;if(d.dmpGW>0&&d.dmpGWS==null)d.dmpGWS=d.dmpGW;if(d.dmpOP>0&&d.dmpOPS==null)d.dmpOPS=d.dmpOP;delete d.dmpGW;delete d.dmpOP;if(d.danger==null)d.danger=false;d.label=String(d.label);if(d.kudzu==null)d.kudzu=false;if(d.sanbok==null)d.sanbok=false;if(d.land==null)d.land=d.urban?'urban':d.paddy?'paddy':'';delete d.urban;delete d.paddy;if(d.form==null)d.form='';if(d.ball==null)d.ball=false;if(d.ballN==null)d.ballN=0;if(d.ball1R==null&&d.ball1W==null&&d.ball2R==null&&d.ball2W==null){const r=d.ballR!=null?d.ballR:Math.ceil((d.ballN||0)/2),w=d.ballW!=null?d.ballW:Math.floor((d.ballN||0)/2);d.ball1R=r;d.ball1W=w;d.ball2R=0;d.ball2W=0;}['ball1R','ball1W','ball2R','ball2W'].forEach(k=>{if(d[k]==null)d[k]=0;});d.ballN=d.ball1R+d.ball1W+d.ball2R+d.ball2W;delete d.ballR;delete d.ballW;if(d.lamp===undefined)d.lamp=null;if(d.lamp==null)d.lampN=null;else if(!d.lampN)d.lampN=d.lampKind==='high'?{high:1,mid:0,low:0}:null;});l.name=stripTL(l.name);if(!KV_QUICK.includes(l.kv))l.kv=KV_QUICK.reduce((a,b)=>Math.abs(b-l.kv)<Math.abs(a-l.kv)?b:a);if(![2,4,6].includes(l.circuits))l.circuits=2;if(![1,2].includes(l.gw))l.gw=defGW(l.kv);if(!WT.includes(l.gw1))l.gw1='GW';if(!WT.includes(l.gw2))l.gw2='OPGW';if(!l.seed)l.seed=Math.round(Math.random()*90)+4;return l;}
 lines.forEach(normalize);
 if(!lines.find(l=>l.id===curId)) curId=lines[0].id;
 /* ---------- 저장 (Supabase 서버 · 보기는 누구나, 고치기는 승인된 회원) ---------- */
@@ -579,6 +581,7 @@ function openAuth(mode){
         await sb.rpc('tower3d_register',{p_login:id,p_name:''}).then(()=>{},()=>{});
       }
       await loadMe(); m.remove();
+      if(document.getElementById('loginWall')){location.reload();return;}   // v21.96
       say(ME&&ME.approved?((ME.admin?'관리자 ':'')+(ME.name||ME.login)+'님, 이제 고칠 수 있어요'+(ME.admin&&sign?' (첫 가입자라 관리자로 정했어요)':'')):'가입 신청됐어요 · 관리자가 승인하면 고칠 수 있어요',true);
       build(); if(!card.hidden)renderCard();
     }catch(e){q('#aGo').disabled=false;const msg=(e&&e.message)||String(e);
@@ -591,7 +594,7 @@ async function openMe(){
     ${ME.admin?'<div id="memList" style="margin-top:12px"><p class="note">회원 목록 불러오는 중…</p></div>':''}
     <div class="row2" style="margin-top:12px"><button class="ghost" type="button" id="aOut">로그아웃</button><button class="primary" type="button" id="aClose">닫기</button></div>`);
   m.querySelector('#aClose').onclick=()=>m.remove();
-  m.querySelector('#aOut').onclick=async()=>{try{await sb.auth.signOut();}catch(e){}ME=null;authBtnPaint();m.remove();say('로그아웃했어요 · 보기만 가능해요');build();if(!card.hidden)renderCard();};
+  m.querySelector('#aOut').onclick=async()=>{try{await sb.auth.signOut();}catch(e){}ME=null;authBtnPaint();m.remove();location.reload();return;say('로그아웃했어요 · 보기만 가능해요');build();if(!card.hidden)renderCard();};
   if(ME.admin)drawMembers(m);
 }
 async function drawMembers(m){
@@ -2044,7 +2047,6 @@ function renderCard(){
         <div class="field"><label for="fLabel">철탑 번호 (No.)</label><div class="unit" data-unit=""><input id="fLabel" type="text" value="${esc(t.label)}"></div></div>
         <div class="field"><label for="fH">철탑 높이</label><div class="unit" data-unit="m"><input id="fH" type="number" inputmode="decimal" min="10" max="250" step="0.1" placeholder="${t.autoH}" value="${t.d.h>0?t.d.h:''}"></div></div>
       </div>
-      <div class="field"><label for="fLnote">번호 옆 설명 (보기용 · 번호 찾기엔 안 씀)</label><input id="fLnote" type="text" placeholder="예: 모 (자 남울산-신온산 17호)" value="${esc(t.d.lnote||'')}"></div>
       ${jointHTML(l,t.d)}
       <div class="field"><label for="fForm">철탑 형</label><div class="unit" data-unit="형"><input id="fForm" type="text" placeholder="예: A, B, SA, D" value="${esc(stripForm(t.d.form))}"></div></div>
       <div class="field"><span class="lb">애자련 · 회선별 ${t.tension?'전원/부하':'현수'} · 련 수 · 련당 애자 개수</span>
@@ -2203,12 +2205,10 @@ function renderCard(){
   const err=q('#tErr'), bad=m=>{err.textContent=m;err.hidden=false;};
   q('#fLabel').addEventListener('change',e=>{
     let v=e.target.value.trim().replace(/호$/,''), nt='';
-    {const r=splitLab(v);if(r&&r.note){v=r.no;nt=r.note.replace(/호$/,'');}}   // v21.89: '18 모 (…)' 라고 쳐도 번호·설명으로 나눔
     if(!v){bad('철탑 번호를 입력해 주세요.');e.target.value=t.label;return;}
     if(l.towers.some(x=>x!==t.d&&x.label===v)){bad(`${NO(v)}는 이미 있어요.`);e.target.value=t.label;return;}
     t.d.label=v; if(nt)t.d.lnote=nt; save(); build(); if(nt)renderCard();
   });
-  if(q('#fLnote'))q('#fLnote').addEventListener('change',e=>{const v=e.target.value.trim();if(v)t.d.lnote=v;else delete t.d.lnote;save();build();renderCard();});
   if(q('#jAdd'))q('#jAdd').addEventListener('click',()=>{
     const l2=lines.find(x=>x.id===q('#jLine').value), no=labKey(q('#jNo').value);
     if(!l2||!no){bad('선로와 번호를 넣어 주세요.');return;}
@@ -5356,6 +5356,17 @@ gid('sync')&&gid('sync').addEventListener('click',()=>{if(!cloudReady)return;syn
 (async function start(){
   gid('authBtn')&&gid('authBtn').addEventListener('click',()=>openAuth('login'));
   await loadMe();
+  // v21.96: 로그인하지 않으면 지도·철탑 정보를 아예 안 불러오고 로그인 화면만 보여줌
+  if(!ME){
+    const w=document.createElement('div');w.id='loginWall';
+    w.style.cssText='position:fixed;inset:0;z-index:55;background:var(--sky,#e8eef3);display:flex;align-items:center;justify-content:center;padding:24px;text-align:center';
+    w.innerHTML='<div class="panel" style="max-width:340px;width:100%;padding:22px"><div style="font-size:40px">🔒</div><h2 style="margin:8px 0">로그인이 필요해요</h2><p class="note" style="margin:0 0 14px">철탑·선로·지도 정보는 로그인한 회원만 볼 수 있어요.</p><button class="primary" type="button" id="wallLogin" style="width:100%">🔑 로그인 · 회원가입</button></div>';
+    document.body.append(w);
+    const b=w.querySelector('#wallLogin');b.onclick=()=>{if(!sb){say('서버 연결 도구를 못 불러왔어요 · 새로고침해 주세요');return;}openAuth('login');};
+    if(sb)sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_IN')setTimeout(()=>location.reload(),300);});
+    if(!sb)b.textContent='새로고침';if(!sb)b.onclick=()=>location.reload();
+    return;
+  }
   if(sb)sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_OUT'||ev==='TOKEN_REFRESHED')loadMe();});
   let c=null; try{c=JSON.parse(lsGet(CACHE)||'null');}catch(e){}
   const baseH=(c&&c.baseH)||{};
