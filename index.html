@@ -626,6 +626,7 @@ function syncState(c,msg){const e=document.getElementById('sync');if(e){e.classN
 const strHash=t=>{let h=5381;for(let i=0;i<t.length;i++)h=(h*33^t.charCodeAt(i))>>>0;return h.toString(36)+t.length.toString(36);};
 function writeCache(){const baseH={};for(const id in serverHash)baseH[id]=strHash(serverHash[id]);lsSet(CACHE,JSON.stringify({lines,cur:curId,baseH}));}
 function save(){
+  LJ_v++;
   if(sb&&!canEdit()){revertLocal();writeCache();say(RO_MSG);setTimeout(()=>{build();if(!card.hidden)renderCard();},0);return;}
   writeCache();
   if(!cloudReady){syncState('err','📵 연결 안 됨 · 휴대폰에 저장됨 (연결되면 자동으로 올림)');return;}
@@ -1346,6 +1347,17 @@ function buildAll(){
     if(own){t.own=own; own.share.push(t); t.x=own.x; t.z=own.z; t.y=own.y;}
     else{const k=ck(t.x,t.z); if(!cell.has(k))cell.set(k,[]); cell.get(k).push(t);}
   }));
+  // v21.98: 6회선(선로 3개) 등 — 위 짝짓기는 '두 철탑 중 하나가 4회선'일 때만 이어서, 한 선로만 6회선으로 고른 경우
+  //   나머지 두 선로가 서로 안 합쳐져 2기로 세졌음 → 40m 안 묶음끼리 (한쪽에 4·6회선이 있으면) 선로가 겹치지 않는 한 한 묶음으로
+  {const own=[];TWS.forEach(tw=>tw.forEach(t=>{if(!t.own)own.push(t);}));
+   const has4=o=>[o,...o.share].some(x=>cirOf(x.line,x.d)>=4), lis=o=>new Set([o,...o.share].map(x=>x.li));
+   let ch=true,g=0;
+   while(ch&&g++<20){ch=false;
+     for(const A of own){if(A.own||!has4(A))continue;
+       for(const B of own){if(B===A||B.own)continue;
+         if(Math.hypot(A.x-B.x,A.z-B.z)>=SH)continue;
+         const la=lis(A),lb=lis(B);if([...lb].some(x=>la.has(x))||la.size+lb.size>3)continue;
+         const mv=[B,...B.share];B.share=[];mv.forEach(x=>{x.own=A;x.x=A.x;x.z=A.z;x.y=A.y;});A.share.push(...mv);ch=true;}}}}
   // v20.12: 같이 가는 구간은 이웃 철탑끼리도 이어서 합침 (두 선로에서 따로 찍은 위치가 좀 달라도 90m 안이면 같은 철탑)
   {let changed=true,guard=0;
    const four=(a,b)=>cirOf(a.line,a.d)>=4||cirOf(b.line,b.d)>=4;
@@ -1997,10 +2009,10 @@ function renderAdd(){
 // v21.89: 철탑 카드 '🔗 같이 쓰는 철탑' 칸
 function jointHTML(l,d){
   const js=jointOf(d).map(j=>({j,f:findTw(j.l,j.t)}));
-  const rows=js.map(({j,f})=>f?`<div class="renrow"><span>🔗 ${esc(f.l.kv+'kV '+LN(f.l))} <b>${esc(NO(f.d.label))}</b></span><button class="ghost" type="button" data-jdel="${esc(j.t)}">연결 끊기</button></div>`
+  const rows=js.map(({j,f})=>f?`<div class="renrow"><span>🔗 ${esc(f.l.kv+'kV '+LN(f.l))} <b>${esc(NO(f.d.label))}</b>${j.auto?' <small class="note">· 이름 (자·모 …호)로 자동 연결</small>':''}</span>${j.auto?'':`<button class="ghost" type="button" data-jdel="${esc(j.t)}">연결 끊기</button>`}</div>`
     :`<div class="renrow"><span class="note">지워진 철탑</span><button class="ghost" type="button" data-jdel="${esc(j.t)}">정리</button></div>`).join('');
   const opts=lines.filter(x=>x!==l).slice().sort((a,b)=>String(LN(a)).localeCompare(String(LN(b)),'ko',{numeric:true})).map(x=>`<option value="${esc(x.id)}">${esc(x.kv+'kV '+LN(x))}</option>`).join('');
-  return `<div class="field"><span class="lb">🔗 같이 쓰는 철탑 (모선로·자선로 · 4·6회선)</span>${rows||'<span class="note">연결된 철탑 없음</span>'}
+  return `<div class="field"><span class="lb">🔗 같이 쓰는 철탑 (모선로·자선로 · 4·6회선)</span>${rows||'<span class="note">연결된 철탑 없음</span>'}${jointOf(d).some(j=>j.auto)?'<span class="note" style="font-size:12px;display:block">자동 연결은 철탑 번호 칸의 (자 선로명 N호) · (모 선로명 N호) 글자에서 읽어요. 풀려면 그 글자를 고치세요.</span>':''}
     <div class="renrow" style="gap:6px;flex-wrap:wrap"><select id="jLine" style="flex:1 1 160px;min-width:0">${opts}</select><input id="jNo" type="text" placeholder="번호 (예: 17)" style="width:90px"><button class="btn" type="button" id="jAdd">연결</button></div>
     <span class="note" style="font-size:12px">연결하면 전체 선로에서 한 철탑(1기)으로 세고 3D에서도 한 철탑으로 그려요. 점검·사진·고장 기록은 선로마다 따로 입력돼요 (서로 복사 안 됨).</span></div>`;
 }
@@ -2215,7 +2227,7 @@ function renderCard(){
     const d2=l2.towers.find(x=>labKey(x.label)===no);if(!d2){bad(`${l2.kv}kV ${LN(l2)}에 No.${no}가 없어요.`);return;}
     jointAdd(l,t.d,l2,d2);save();build();renderCard();say(`🔗 ${LN(l2)} ${NO(d2.label)}와 같은 철탑으로 연결했어요.`);});
   card.querySelectorAll('[data-jdel]').forEach(b=>b.addEventListener('click',()=>{const id=b.dataset.jdel,j=jointOf(t.d).find(x=>x.t===id),f=j&&findTw(j.l,j.t);
-    if(f)jointDel(t.d,f.d);else{t.d.joint=jointOf(t.d).filter(x=>x.t!==id);if(!t.d.joint.length)delete t.d.joint;}save();build();renderCard();}));
+    if(f)jointDel(t.d,f.d);else{t.d.joint=jointStored(t.d).filter(x=>x.t!==id);if(!t.d.joint.length)delete t.d.joint;}save();build();renderCard();}));
   q('#fH').addEventListener('change',e=>{
     const raw=e.target.value.trim();
     if(raw===''){t.d.h=null;save();build();return;}
@@ -4344,11 +4356,41 @@ const spanAfterHo=fn=>{const n=NFC(fn).replace(/\.[a-z0-9]+$/i,'');if(!/전경/.
 // v21.86: 번호가 맨 앞에 없으면('자 18 (…)' · '모18' · '(자)18') 괄호 밖의 첫 번호
 // v21.89: 같이 쓰는 철탑(모선로·자선로) 직접 연결 — d.joint=[{l:선로id,t:철탑id}] 양쪽에 저장
 //   ※ 연결은 전체 선로 철탑 수·회선 수와 3D에서 한 철탑으로 그리는 데만 씀. 점검·사진·고장 기록은 선로마다 따로 (서로 복사 안 함)
-const jointOf=d=>Array.isArray(d&&d.joint)?d.joint:[];
+const jointStored=d=>Array.isArray(d&&d.joint)?d.joint:[];   // 직접 연결한 것만 (저장됨)
+// v21.98: 철탑 이름 '18 모 (자 남울산-신온산 17호)' · '5 자 (모 00-00 3호)' · '(자 A 3호, 자 B 4호)' → 그 선로의 그 번호 철탑과 자동 연결 (이름에서 읽기만 함 · 저장 안 함 · 양쪽 다)
+function parseJointRefs(label){
+  const out=[], str=NFC(String(label==null?'':label)); const re=/[(（]([^()（）]*)[)）]/g; let m;
+  while((m=re.exec(str))){const inner=m[1]; if(!/[자모]/.test(inner))continue;
+    inner.split(/[,，;；]|\s\/\s/).forEach(tok=>{tok=tok.trim().replace(/^[자모]\s*/,'');
+      const n=tok.match(/(\d+(?:\s*-\s*\d+)*)\s*호\s*$/); if(!n)return;
+      let name=tok.slice(0,n.index).trim(); const kvm=name.match(/(\d{2,3})\s*kv/i); const kv=kvm?+kvm[1]:0;
+      name=name.replace(/\d{2,3}\s*kv/ig,'').trim(); if(!lnKey(name))return;
+      out.push({name,kv,no:n[1].replace(/\s+/g,'')});});}
+  return out;
+}
+function findRefTower(ref,from){
+  let c=lines.filter(x=>x!==from&&lnKey(x.name)===lnKey(ref.name));
+  if(!c.length)c=lines.filter(x=>x!==from&&sameLine(ref.name,x.name));
+  if(ref.kv){const k=c.filter(x=>+x.kv===ref.kv);if(k.length)c=k;}
+  const has=x=>x.towers.find(d=>labKey(d.label)===labKey(ref.no));
+  let h=c.filter(has);
+  if(h.length>1){const k=h.filter(x=>+x.kv===+from.kv);if(k.length)h=k;}
+  return h.length===1?{l:h[0],d:has(h[0])}:null;
+}
+let LJ=null, LJ_for=null, LJ_v=0;   // LJ_v: save() 때마다 올라감 → 이름이 바뀌면 다시 읽음
+function labelJoints(){
+  if(LJ&&LJ_for===lines&&LJ.v===LJ_v)return LJ.m;
+  const m=new Map(), put=(a,lb,b)=>{const arr=m.get(a.id)||[];if(!arr.some(x=>x.t===b.id)){arr.push({l:lb.id,t:b.id,auto:true});m.set(a.id,arr);}};
+  lines.forEach(l=>l.towers.forEach(d=>{if(!/[(（]/.test(d.label))return;
+    parseJointRefs(d.label).forEach(ref=>{const f=findRefTower(ref,l);if(f&&f.d!==d){put(d,f.l,f.d);put(f.d,l,d);}});}));
+  LJ={m,v:LJ_v};LJ_for=lines;return m;
+}
+const jointOf=d=>{const a=jointStored(d);if(!d||!d.id)return a;const b=labelJoints().get(d.id);
+  return b?a.concat(b.filter(x=>!a.some(y=>y.t===x.t))):a;};
 const findTw=(lid,tid)=>{const l=lines.find(x=>x.id===lid);const d=l&&l.towers.find(x=>x.id===tid);return d?{l,d}:null;};
 function jointAdd(l1,d1,l2,d2){if(!d1||!d2||l1===l2)return false;
-  const add=(a,lb,b)=>{if(!jointOf(a).some(j=>j.t===b.id)){a.joint=jointOf(a).concat([{l:lb.id,t:b.id}]);}};add(d1,l2,d2);add(d2,l1,d1);return true;}
-function jointDel(d1,d2){const rm=(a,b)=>{if(!a)return;a.joint=jointOf(a).filter(j=>j.t!==b.id);if(!a.joint.length)delete a.joint;};rm(d1,d2);rm(d2,d1);}
+  const add=(a,lb,b)=>{if(!jointStored(a).some(j=>j.t===b.id)){a.joint=jointStored(a).concat([{l:lb.id,t:b.id}]);}};add(d1,l2,d2);add(d2,l1,d1);return true;}
+function jointDel(d1,d2){const rm=(a,b)=>{if(!a)return;a.joint=jointStored(a).filter(j=>j.t!==b.id);if(!a.joint.length)delete a.joint;};rm(d1,d2);rm(d2,d1);}
 const labKey=s=>{const t=NFC(s).trim().replace(/[ㅡ–—]/g,'-');if(/^c\/?t/i.test(t))return '';let m=t.match(/^(?:no\.?\s*_?)?(\d+(?:\s*-\s*\d+)*)(?![\d.])/i);
   if(!m)m=t.replace(/[(（\[][^)）\]]*[)）\]]/g,' ').match(/(\d+(?:\s*-\s*\d+)*)(?![\d.])/);return m?m[1].replace(/\s/g,'').replace(/^0+(?=\d)/,''):'';};
 // v21.36: 갤러리(사진 선택기)는 파일 이름을 숫자(20884.jpg)로 바꿔 보내서 이름을 못 읽음 → 파일 관리자로 열리게 accept 없음
