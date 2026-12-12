@@ -477,7 +477,8 @@ let uid=0; const rid=()=>'t'+Date.now().toString(36)+(uid++).toString(36);
 const newTower=label=>({id:rid(),label:String(label),form:'',type:null,av:null,h:null,span:null,road:false,river:false,rail:false,land:'',kudzu:false,valley:false,ball:false,ballN:0,ball1R:0,ball1W:0,ball2R:0,ball2W:0,lamp:null,lampN:null,danger:false,pole:false,angDir:'',angDeg:0});
 // 각도주: angDir = '' 직선 / 'L' 좌 / 'R' 우, angDeg = 꺾이는 각도(도, 소수)
 // v17: 회선 수는 선로 기본값(보통 2회선)을 따르고, 철탑마다 따로 4·6회선으로 바꿀 수 있음 (d.cir)
-const cirOf=(l,d)=>(d&&+d.cir)||l.circuits;
+// v21.101: 이름 '(자 선로 N호)' ↔ '(모 선로 N호)'가 서로 가리키는 철탑은 4회선 (선로 3개가 서로 가리키면 6회선) — 직접 고른 회선수(d.cir)가 있으면 그게 먼저
+const cirOf=(l,d)=>{const n=d&&+d.cir;if(n)return n;const c=d&&d.id?(labelJoints().c.get(d.id)||0):0;return c>l.circuits?c:l.circuits;};
 function angOf(d){const v=+d.angDeg||0;return d.angDir==='R'?v:d.angDir==='L'?-v:0;}
 function angTxt(d){const v=+d.angDeg||0, dg=Math.floor(v+1e-9), mn=Math.round((v-dg)*60);return (d.angDir==='L'?'좌 ':'우 ')+dg+'°'+(mn?String(mn).padStart(2,'0')+'′':'');}
 const range=(a,b)=>{const r=[];for(let n=a;n<=b;n++)r.push(newTower(n));return r;};
@@ -1336,38 +1337,44 @@ function buildAll(){
    TWS.forEach(tw=>tw.forEach(t=>{if(t.own||!jointOf(t.d).length)return;
      const q=[t],seen=new Set([t]);while(q.length){const a=q.shift();jointOf(a.d).forEach(j=>{const b=byId.get(j.t);if(b&&!seen.has(b)&&!b.own&&!b.share.length){seen.add(b);q.push(b);}});}
      seen.forEach(b=>{if(b===t||b.li===t.li||t.share.some(x=>x.li===b.li))return;b.own=t;t.share.push(b);b.x=t.x;b.z=t.z;b.y=t.y;});}));}
+  const PROX_MERGE=false;   // v21.101: 근처에 있다고 한 철탑으로 합치지 않음 (이름 '(자·모 …호)'·🔗 직접 연결만) — 예전처럼 쓰려면 true
   const SH=40, cell=new Map(), ck=(x,z)=>Math.floor(x/SH)+','+Math.floor(z/SH);
+  // v21.100: 가까이 있다고 다 한 철탑으로 합치지 않음 — 한 철탑에 설 수 있는 선로 수는 정해 둔 회선수÷2 (4회선=2개 · 6회선=3개)
+  //   (4회선 철탑 옆을 지나가는 다른 선로가 붙어서 '6회선'으로 세지던 것 방지 · 이름·직접 연결(🔗)은 이 제한 없이 합침)
+  const gcap=o=>Math.max(1,...[o,...o.share].map(x=>Math.floor(cirOf(x.line,x.d)/2))), nlin=o=>new Set([o,...o.share].map(x=>x.li)).size;
+  const room=(o,t)=>nlin(o)+1<=Math.max(gcap(o),Math.floor(cirOf(t.line,t.d)/2));
   TWS.forEach(tw=>tw.forEach(t=>{
     if(t.own)return;   // v21.89: 이미 연결로 합쳐진 철탑
     if(t.share.length){const k=ck(t.x,t.z);if(!cell.has(k))cell.set(k,[]);cell.get(k).push(t);return;}
+    if(!PROX_MERGE)return;
     let own=null,bd=SH;
     const gx=Math.floor(t.x/SH), gz=Math.floor(t.z/SH);
     for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++){(cell.get((gx+dx)+','+(gz+dz))||[]).forEach(o=>{
       if(o.li===t.li||o.share.some(x=>x.li===t.li))return; const dd=Math.hypot(o.x-t.x,o.z-t.z);
-      if(dd<bd&&(cirOf(o.line,o.d)>=4||cirOf(t.line,t.d)>=4)){bd=dd;own=o;}});}
+      if(dd<bd&&(cirOf(o.line,o.d)>=4||cirOf(t.line,t.d)>=4)&&room(o,t)){bd=dd;own=o;}});}
     if(own){t.own=own; own.share.push(t); t.x=own.x; t.z=own.z; t.y=own.y;}
     else{const k=ck(t.x,t.z); if(!cell.has(k))cell.set(k,[]); cell.get(k).push(t);}
   }));
   // v21.98: 6회선(선로 3개) 등 — 위 짝짓기는 '두 철탑 중 하나가 4회선'일 때만 이어서, 한 선로만 6회선으로 고른 경우
   //   나머지 두 선로가 서로 안 합쳐져 2기로 세졌음 → 40m 안 묶음끼리 (한쪽에 4·6회선이 있으면) 선로가 겹치지 않는 한 한 묶음으로
-  {const own=[];TWS.forEach(tw=>tw.forEach(t=>{if(!t.own)own.push(t);}));
+  if(PROX_MERGE){const own=[];TWS.forEach(tw=>tw.forEach(t=>{if(!t.own)own.push(t);}));
    const has4=o=>[o,...o.share].some(x=>cirOf(x.line,x.d)>=4), lis=o=>new Set([o,...o.share].map(x=>x.li));
    let ch=true,g=0;
    while(ch&&g++<20){ch=false;
      for(const A of own){if(A.own||!has4(A))continue;
        for(const B of own){if(B===A||B.own)continue;
          if(Math.hypot(A.x-B.x,A.z-B.z)>=SH)continue;
-         const la=lis(A),lb=lis(B);if([...lb].some(x=>la.has(x))||la.size+lb.size>3)continue;
+         const la=lis(A),lb=lis(B);if([...lb].some(x=>la.has(x))||la.size+lb.size>Math.max(gcap(A),gcap(B)))continue;
          const mv=[B,...B.share];B.share=[];mv.forEach(x=>{x.own=A;x.x=A.x;x.z=A.z;x.y=A.y;});A.share.push(...mv);ch=true;}}}}
   // v20.12: 같이 가는 구간은 이웃 철탑끼리도 이어서 합침 (두 선로에서 따로 찍은 위치가 좀 달라도 90m 안이면 같은 철탑)
-  {let changed=true,guard=0;
+  if(PROX_MERGE){let changed=true,guard=0;
    const four=(a,b)=>cirOf(a.line,a.d)>=4||cirOf(b.line,b.d)>=4;
    while(changed&&guard++<50){changed=false;
      TWS.forEach(tw=>tw.forEach(t=>{if(!t.own)return;const o=t.own, lo=TWS[o.li], lt=TWS[t.li];
        [-1,1].forEach(dt=>{const t2=lt[t.i+dt];if(!t2||t2.own||t2.share.length)return;
          let best=null,bd=90;
          [-1,1].forEach(dn=>{const o2=lo[o.i+dn];if(!o2)return;const O=o2.own||o2;if(O.li===t2.li||O.share.some(x=>x.li===t2.li))return;   // v21.83: 같은 선로 철탑은 한 묶음에 하나만
-           const dd=Math.hypot(O.x-t2.x,O.z-t2.z);if(dd<bd&&four(O,t2)){bd=dd;best=O;}});
+           const dd=Math.hypot(O.x-t2.x,O.z-t2.z);if(dd<bd&&four(O,t2)&&room(O,t2)){bd=dd;best=O;}});
          if(best){t2.own=best;best.share.push(t2);t2.x=best.x;t2.z=best.z;t2.y=best.y;changed=true;}
        });
      }));}
@@ -1459,7 +1466,7 @@ function buildAll(){
 ;
   bar.insertAdjacentHTML('beforeend','<button class="btn" type="button" id="allAuth">🔑 로그인</button>');
   document.getElementById('allAuth').onclick=()=>openAuth('login'); authBtnPaint();
-  {const ub=document.getElementById('unpBtn');if(ub)ub.onclick=()=>seqModal((bx,close)=>{bx.append(el('p',null,`짝 없는 4회선 ${unp.length}기`),el('p','note','4회선으로 되어 있는데 40m 안에 다른 선로 철탑이 없어 따로 세진 철탑이에요. 같이 서는 선로의 그 철탑 위치를 이 철탑 위치로 맞추면 1기로 합쳐져요. 누르면 그 철탑으로 가요.'));const ol=el('div','sq-list');unp.forEach(t=>{const r=el('button','sq-row',LN(t.line)+' '+H_(t));r.type='button';r.style.cssText='display:block;width:100%;text-align:left';r.onclick=()=>{close();allExit(t.line.id,t.d.id);};ol.append(r);});const ok=el('button','primary','닫기');ok.type='button';ok.onclick=close;bx.append(ol,ok);});}
+  {const ub=document.getElementById('unpBtn');if(ub)ub.onclick=()=>seqModal((bx,close)=>{bx.append(el('p',null,`짝 없는 4회선 ${unp.length}기`),el('p','note','4회선으로 되어 있는데 같이 서는 선로 철탑과 연결이 안 돼 따로 세진 철탑이에요. 철탑 번호 뒤에 (자 선로명 N호)·(모 선로명 N호)를 서로 적거나 철탑 카드의 🔗로 연결하면 1기로 합쳐져요. 누르면 그 철탑으로 가요.'));const ol=el('div','sq-list');unp.forEach(t=>{const r=el('button','sq-row',LN(t.line)+' '+H_(t));r.type='button';r.style.cssText='display:block;width:100%;text-align:left';r.onclick=()=>{close();allExit(t.line.id,t.d.id);};ol.append(r);});const ok=el('button','primary','닫기');ok.type='button';ok.onclick=close;bx.append(ol,ok);});}
   chipsEl.hidden=true;
   {const hd=document.querySelector('header.head');if(hd)hd.style.display='none';}   // v20.27: 전체 선로에선 개별 선로 정보판 숨김
   return {y:all.reduce((a,t)=>a+t.y,0)/(all.length||1),span:Math.max(BW,BD,1500)};
@@ -4361,8 +4368,8 @@ const jointStored=d=>Array.isArray(d&&d.joint)?d.joint:[];   // 직접 연결한
 // v21.98: 철탑 이름 '18 모 (자 남울산-신온산 17호)' · '5 자 (모 00-00 3호)' · '(자 A 3호, 자 B 4호)' → 그 선로의 그 번호 철탑과 자동 연결 (이름에서 읽기만 함 · 저장 안 함 · 양쪽 다)
 function parseJointRefs(label){
   const out=[], str=NFC(String(label==null?'':label)); const re=/[(（]([^()（）]*)[)）]/g; let m;
-  while((m=re.exec(str))){const inner=m[1]; if(!/[자모]/.test(inner))continue;
-    inner.split(/[,，;；]|\s\/\s/).forEach(tok=>{tok=tok.trim().replace(/^[자모]\s*/,'');
+  while((m=re.exec(str))){const inner=m[1];   // v21.100: (자 …호) (모 …호) 뿐 아니라 6회선 (상·중·하 선로명 N호)도
+    inner.split(/[,，;；]|\s\/\s/).forEach(tok=>{tok=tok.trim().replace(/^(?:[자모]\s*|[상중하]\s+)/,'');
       const n=tok.match(/(\d+(?:\s*-\s*\d+)*)\s*호\s*$/); if(!n)return;
       let name=tok.slice(0,n.index).trim(); const kvm=name.match(/(\d{2,3})\s*kv/i); const kv=kvm?+kvm[1]:0;
       name=name.replace(/\d{2,3}\s*kv/ig,'').trim(); if(!lnKey(name))return;
@@ -4378,15 +4385,24 @@ function findRefTower(ref,from){
   if(h.length>1){const k=h.filter(x=>+x.kv===+from.kv);if(k.length)h=k;}
   return h.length===1?{l:h[0],d:has(h[0])}:null;
 }
-let LJ=null, LJ_for=null, LJ_v=0;   // LJ_v: save() 때마다 올라감 → 이름이 바뀌면 다시 읽음
+var LJ=null, LJ_for=null, LJ_v=0;   // LJ_v: save() 때마다 올라감 → 이름이 바뀌면 다시 읽음
+const LJ_EMPTY={m:new Map(),c:new Map(),v:-1};
 function labelJoints(){
-  if(LJ&&LJ_for===lines&&LJ.v===LJ_v)return LJ.m;
+  if(!lines)return LJ_EMPTY;
+  if(LJ&&LJ_for===lines&&LJ.v===LJ_v)return LJ;
   const m=new Map(), put=(a,lb,b)=>{const arr=m.get(a.id)||[];if(!arr.some(x=>x.t===b.id)){arr.push({l:lb.id,t:b.id,auto:true});m.set(a.id,arr);}};
-  lines.forEach(l=>l.towers.forEach(d=>{if(!/[(（]/.test(d.label))return;
-    parseJointRefs(d.label).forEach(ref=>{const f=findRefTower(ref,l);if(f&&f.d!==d){put(d,f.l,f.d);put(f.d,l,d);}});}));
-  LJ={m,v:LJ_v};LJ_for=lines;return m;
+  const edges=new Set(), lineOf=new Map();
+  lines.forEach(l=>l.towers.forEach(d=>{lineOf.set(d.id,l.id);if(!/[(（]/.test(d.label))return;
+    parseJointRefs(d.label).forEach(ref=>{const f=findRefTower(ref,l);if(f&&f.d!==d){put(d,f.l,f.d);put(f.d,l,d);edges.add(d.id+'>'+f.d.id);}});}));
+  // 앞뒤가 서로 대조되는 것(A가 B를 가리키고 B도 A를 가리킴)만 4회선 · 서로 이어진 묶음의 선로 수×2 (최대 6)
+  const par=new Map(),fd=x=>{while(par.has(x)&&par.get(x)!==x){par.set(x,par.get(par.get(x)));x=par.get(x);}return x;};
+  const un=(a,b)=>{if(!par.has(a))par.set(a,a);if(!par.has(b))par.set(b,b);par.set(fd(a),fd(b));};
+  edges.forEach(e=>{const [a,b]=e.split('>');if(edges.has(b+'>'+a))un(a,b);});
+  const grp=new Map();[...par.keys()].forEach(x=>{const r=fd(x);(grp.get(r)||grp.set(r,[]).get(r)).push(x);});
+  const c=new Map();grp.forEach(ids=>{const n=new Set(ids.map(i=>lineOf.get(i))).size;if(n>=2){const v=Math.min(6,2*n);ids.forEach(i=>c.set(i,v));}});
+  LJ={m,c,v:LJ_v};LJ_for=lines;return LJ;
 }
-const jointOf=d=>{const a=jointStored(d);if(!d||!d.id)return a;const b=labelJoints().get(d.id);
+const jointOf=d=>{const a=jointStored(d);if(!d||!d.id)return a;const b=labelJoints().m.get(d.id);
   return b?a.concat(b.filter(x=>!a.some(y=>y.t===x.t))):a;};
 const findTw=(lid,tid)=>{const l=lines.find(x=>x.id===lid);const d=l&&l.towers.find(x=>x.id===tid);return d?{l,d}:null;};
 function jointAdd(l1,d1,l2,d2){if(!d1||!d2||l1===l2)return false;
@@ -4802,7 +4818,7 @@ function lgTower(l,d,t){
 const lgC=v=>String(v==null?'':v).replace(/\s+/g,'');
 // v21.84: 엑셀 철탑 번호 칸 — 'No.5 자 (모 남울산-울산 3호)' · 'No.16' · '45-1' · '1/자선로' → 앞의 번호만 (뒤 글자는 무시)
 const noLab=v=>{if(typeof v==='number')return lgLab(v);const s=NFC(v).trim().replace(/[ㅡ–—]/g,'-');const m=s.match(/^(?:no\.?\s*_?)?(\d+(?:\s*-\s*\d+)*)(?![\d.])/i);return m?m[1].replace(/\s/g,''):'';};
-const noHead=s=>/^\s*no\.?\s*_?\d/i.test(NFC(s))||/^\s*\d+(?:\s*-\s*\d+)*\s*[자모]?\s*[(（]/.test(NFC(s));   // 번호 뒤에 설명이 붙은 칸 (길어도 철탑 줄로 봄)
+const noHead=s=>/^\s*no\.?\s*_?\d/i.test(NFC(s))||/^\s*\d+(?:\s*-\s*\d+)*\s*[자모상중하]?\s*[(（]/.test(NFC(s));   // 번호 뒤에 설명이 붙은 칸 (길어도 철탑 줄로 봄)
 const lgT=v=>typeof v==='number'?lgLab(v):String(v==null?'':v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').replace(/\s*\n\s*/g,' ').replace(/\s{2,}/g,' ').trim();
 let LG_CM=null, LG_CLR=false;   // LG_CLR: 엑셀에 없는 항공구는 지우기 (예전에 잘못 넣은 것 정리)
    // v21.52: 엑셀 셀 메모 {시트:{행:{열:글}}}
@@ -4850,7 +4866,7 @@ function stdSheet(rows,cm){   // cm: {행:{열:메모}} (엑셀 셀 메모)
       const lab=s0.split('/')[0].trim();
       if(/^(s\/?t|c\/?h)$/i.test(s0.replace(/\s/g,''))){cur={label:s0,row,cm:cm[r]||{},notes:[],st:true};towers.push(cur);continue;}
       const nl=noLab(lab);   // '1/자선로' · '54\n구48' · '55신설' · '45-1' · 'No.5 자 (모 남울산-울산 3호)' → 앞 번호만
-      if(nl&&(lab.length<=12||noHead(lab))){cur={label:typeof row[0]==='number'?lgLab(row[0]):nl,row,cm:cm[r]||{},notes:[],share:/모\s*선\s*로|자\s*선\s*로/.test(s0)};towers.push(cur);continue;}   // v21.90: 번호 칸에 '모선로·자선로'면 다른 선로와 같이 쓰는 4회선 철탑
+      if(nl&&(lab.length<=12||noHead(lab))){cur={label:typeof row[0]==='number'?lgLab(row[0]):nl,row,cm:cm[r]||{},notes:[],share:/모\s*선\s*로|자\s*선\s*로/.test(s0),cirN:(r=>r?Math.min(6,2*(r+1)):0)(parseJointRefs(s0).length)};towers.push(cur);continue;}   // v21.90: 번호 칸에 '모선로·자선로'면 다른 선로와 같이 쓰는 4회선 철탑
       cur=null;continue;   // 표 밖 설명 글
     }
     if(cur){const xs=row.map(lgT).filter(Boolean);if(xs.length<=3&&!xs.some(x=>/kv/i.test(x)&&/t\/l/i.test(x)))cur.notes.push(xs.join(' '));}
@@ -4881,7 +4897,8 @@ function stdTower(l,d,t,C,ctx){
       add('수평각',d.angDir?(d.angDir==='L'?'좌 ':'우 ')+f(+d.angDeg||0):'직선',(D==='L'?'좌 ':'우 ')+f(deg),()=>{d.angDir=D;d.angDeg=+deg.toFixed(4);});}
   }
   // v21.90: 번호 칸 '모선로·자선로' → 이 철탑만 4회선 (선로 기본이 이미 4회선 이상이면 그대로)
-  if(t.share&&cirOf(l,d)<4)add('회선수',cirOf(l,d)+'회선','4회선',()=>{if(l.circuits===4)delete d.cir;else d.cir=4;});
+  {const want=Math.max(t.share?4:0,t.cirN||0);   // 번호 칸 '모선로·자선로' → 4회선 · '(자 선로 N호)' 가리키는 수만큼 (1개=4회선 · 2개=6회선)
+   if(want&&cirOf(l,d)<want)add('회선수',cirOf(l,d)+'회선',want+'회선',()=>{if(l.circuits===want)delete d.cir;else d.cir=want;});}
   // 철탑 형식·전장
   const fm=stripForm(lgT(v(C.form)));
   if(fm&&fm.length<=8&&!/^(s\/?t|x|-)$/i.test(fm)&&fm!==stripForm(d.form)) add('형식',d.form?stripForm(d.form):'없음',fm,()=>{d.form=fm;});
