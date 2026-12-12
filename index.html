@@ -1334,9 +1334,20 @@ function buildAll(){
   });
   // 2) v20.8: 4회선 병가 — 다른 선로 철탑이 25m 안에 있고 어느 한쪽이 4회선이면 같은 철탑으로 보고 하나만 세움
   // v21.89: 직접 연결한 철탑(🔗)은 위치와 상관없이 먼저 한 철탑으로
-  {const byId=new Map();TWS.forEach(tw=>tw.forEach(t=>byId.set(t.d.id,t)));
-   TWS.forEach(tw=>tw.forEach(t=>{if(t.own||!jointOf(t.d).length)return;
-     const q=[t],seen=new Set([t]);while(q.length){const a=q.shift();jointOf(a.d).forEach(j=>{const b=byId.get(j.t);if(b&&!seen.has(b)&&!b.own&&!b.share.length){seen.add(b);q.push(b);}});}
+  {const byId=new Map(),byLineNo=new Map();
+   const normLine=s=>String(s||'').toLowerCase().replace(/\\s*t\\/l\\s*/g,'').replace(/[\\s\\-‐‑–—]/g,'');
+   const towerNo=s=>{const m=String(s||'').match(/^\\s*(?:No\\.?\\s*)?(\\d+)\\b/i);return m?m[1]:null;};
+   TWS.forEach(tw=>tw.forEach(t=>{byId.set(t.d.id,t);const no=towerNo(t.label);if(no)byLineNo.set(normLine(LN(t.line))+'#'+no,t);}));
+   const linkedTowers=a=>{
+     const out=jointOf(a.d).map(j=>byId.get(j.t)).filter(Boolean);
+     // 괄호 안의 '상/중/하/자/모 선로명+철탑번호' 표기를 읽어 같은 물리 철탑을 연결
+     const re=/(?:상|중|하|자|모)\\s*([^,()]+?)\\s*(\\d+)\\s*호/g;
+     const label=String(a.label||'');let m;
+     while((m=re.exec(label))!==null){const b=byLineNo.get(normLine(m[1])+'#'+m[2]);if(b)out.push(b);}
+     return out;
+   };
+   TWS.forEach(tw=>tw.forEach(t=>{if(t.own||(!jointOf(t.d).length&&!/[（(][^）)]*[）)]/.test(String(t.label||''))))return;
+     const q=[t],seen=new Set([t]);while(q.length){const a=q.shift();linkedTowers(a).forEach(b=>{if(b&&!seen.has(b)&&!b.own&&!b.share.length){seen.add(b);q.push(b);}});}
      seen.forEach(b=>{if(b===t||b.li===t.li||t.share.some(x=>x.li===b.li))return;b.own=t;t.share.push(b);b.x=t.x;b.z=t.z;b.y=t.y;});}));}
   // 지도상 거리로 서로 다른 선로의 철탑을 자동 병합하지 않음
   // 3) 세우기 · 전선 (같은 철탑 사이 경간은 한 번만)
@@ -1426,7 +1437,8 @@ function buildAll(){
   const isGantry=t=>!!t.d.gantry||isCT(t.label);
   const n4=all.filter(t=>!isGantry(t)&&cirAll(t)===4).length;
   const n6=all.filter(t=>!isGantry(t)&&cirAll(t)===6).length;
-  const nTotal=n4+n6;
+  // 전체 철탑 수는 2·4·6회선을 모두 포함하고 철구(C/T)만 제외
+  const nTotal=all.filter(t=>!isGantry(t)).length;
   const nGan=all.filter(isGantry).length;
   bar.innerHTML=`<b style="white-space:nowrap;font-size:13px">🌐 철탑(No.) ${nTotal}기 · 4회선 ${n4}기 · 6회선 ${n6}기${nGan?' · 철구 '+nGan+'기':''} · ${items.length}개 선로</b>`;
   bar.insertAdjacentHTML('beforeend','<button class="btn" type="button" id="allAuth">🔑 로그인</button>');
