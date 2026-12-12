@@ -479,7 +479,7 @@ const newTower=label=>({id:rid(),label:String(label),form:'',type:null,av:null,h
 // 괄호 안에 자/모 선로 표기가 있으면 4회선으로 표시
 // 예: 00-00호 (자 00-00 0호), 00-00호 (모 00-00 0 호)
 // 단, 철탑에 6회선을 직접 지정한 경우에는 6회선을 유지
-const hasSubLineNote=d=>/\([^)]*(?:자|모)\s*\d+\s*-\s*\d+\s*\d*\s*호?[^)]*\)/.test(String(d&&d.label||''));
+const hasSubLineNote=d=>/[（(][^）)]*[）)]/.test(String(d&&d.label||''));
 const cirOf=(l,d)=>(d&&+d.cir)===6?6:(hasSubLineNote(d)?4:((d&&+d.cir)||l.circuits));
 function angOf(d){const v=+d.angDeg||0;return d.angDir==='R'?v:d.angDir==='L'?-v:0;}
 function angTxt(d){const v=+d.angDeg||0, dg=Math.floor(v+1e-9), mn=Math.round((v-dg)*60);return (d.angDir==='L'?'좌 ':'우 ')+dg+'°'+(mn?String(mn).padStart(2,'0')+'′':'');}
@@ -1421,8 +1421,14 @@ function buildAll(){
   });
   // 위쪽 안내 띠
   const bar=allBar(); bar.hidden=false;
-  const nChk=items.reduce((a,it)=>a+it.nGps,0), n4=all.filter(t=>!t.d.gantry&&cirAll(t)===4).length, n6=all.filter(t=>!t.d.gantry&&cirAll(t)===6).length; const nNo=all.filter(t=>!t.d.gantry&&!isCT(t.label)).length, nGan=all.length-nNo;   // 철구(C/T) 제외한 철탑 기수와 회선별 기수
-  bar.innerHTML=`<b style="white-space:nowrap;font-size:13px">🌐 ${items.length}개 선로 · 철탑(No.) ${nNo}기${nGan?' · 철구 '+nGan+'기':''}${n4?' · 4회선 '+n4+'기':''}${n6?' · 6회선 '+n6+'기':''}</b>`;
+  // 괄호 표기가 있는 철탑은 4회선, 직접 지정 6회선 및 연결된 6회선은 6회선으로 각각 1기 집계
+  // 철구(C/T)는 4·6회선 및 전체 철탑 합계에서 제외하고 별도 표시
+  const isGantry=t=>!!t.d.gantry||isCT(t.label);
+  const n4=all.filter(t=>!isGantry(t)&&cirAll(t)===4).length;
+  const n6=all.filter(t=>!isGantry(t)&&cirAll(t)===6).length;
+  const nTotal=n4+n6;
+  const nGan=all.filter(isGantry).length;
+  bar.innerHTML=`<b style="white-space:nowrap;font-size:13px">🌐 철탑(No.) ${nTotal}기 · 4회선 ${n4}기 · 6회선 ${n6}기${nGan?' · 철구 '+nGan+'기':''} · ${items.length}개 선로</b>`;
   bar.insertAdjacentHTML('beforeend','<button class="btn" type="button" id="allAuth">🔑 로그인</button>');
   document.getElementById('allAuth').onclick=()=>openAuth('login'); authBtnPaint();
   chipsEl.hidden=true;
