@@ -4807,7 +4807,7 @@ function stdSheet(rows,cm){   // cm: {행:{열:메모}} (엑셀 셀 메모)
       const lab=s0.split('/')[0].trim();
       if(/^(s\/?t|c\/?h)$/i.test(s0.replace(/\s/g,''))){cur={label:s0,row,cm:cm[r]||{},notes:[],st:true};towers.push(cur);continue;}
       const nl=noLab(lab);   // '1/자선로' · '54\n구48' · '55신설' · '45-1' · 'No.5 자 (모 남울산-울산 3호)' → 앞 번호만
-      if(nl&&(lab.length<=12||noHead(lab))){cur={label:typeof row[0]==='number'?lgLab(row[0]):nl,row,cm:cm[r]||{},notes:[]};towers.push(cur);continue;}
+      if(nl&&(lab.length<=12||noHead(lab))){cur={label:typeof row[0]==='number'?lgLab(row[0]):nl,row,cm:cm[r]||{},notes:[],share:/모\s*선\s*로|자\s*선\s*로/.test(s0)};towers.push(cur);continue;}   // v21.90: 번호 칸에 '모선로·자선로'면 다른 선로와 같이 쓰는 4회선 철탑
       cur=null;continue;   // 표 밖 설명 글
     }
     if(cur){const xs=row.map(lgT).filter(Boolean);if(xs.length<=3&&!xs.some(x=>/kv/i.test(x)&&/t\/l/i.test(x)))cur.notes.push(xs.join(' '));}
@@ -4837,6 +4837,8 @@ function stdTower(l,d,t,C,ctx){
     if(deg>0&&(d.angDir!==D||Math.abs((+d.angDeg||0)-deg)>0.02)){const f=x=>Math.floor(x)+'°'+String(Math.round((x%1)*60)).padStart(2,'0')+"'";
       add('수평각',d.angDir?(d.angDir==='L'?'좌 ':'우 ')+f(+d.angDeg||0):'직선',(D==='L'?'좌 ':'우 ')+f(deg),()=>{d.angDir=D;d.angDeg=+deg.toFixed(4);});}
   }
+  // v21.90: 번호 칸 '모선로·자선로' → 이 철탑만 4회선 (선로 기본이 이미 4회선 이상이면 그대로)
+  if(t.share&&cirOf(l,d)<4)add('회선수',cirOf(l,d)+'회선','4회선',()=>{if(l.circuits===4)delete d.cir;else d.cir=4;});
   // 철탑 형식·전장
   const fm=stripForm(lgT(v(C.form)));
   if(fm&&fm.length<=8&&!/^(s\/?t|x|-)$/i.test(fm)&&fm!==stripForm(d.form)) add('형식',d.form?stripForm(d.form):'없음',fm,()=>{d.form=fm;});
