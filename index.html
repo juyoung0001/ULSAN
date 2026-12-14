@@ -4727,7 +4727,8 @@ function xlRows(){
         '애자 제작사·연월':d.insul&&d.insul.rows?d.insul.rows.map(o=>o['회선']+': '+Object.keys(o).filter(k=>k!=='회선').map(k=>k+' '+o[k]).join(', ')).join(' / '):'',
         '하차→철탑 이동':acc?`${Math.round(acc.sec/60)}분 · ${kmT(acc.m)} (${acc.date})`:'',
         '경간 순시 기록':wk?`${kmT(wk.m)} · ${hms(wk.sec)} (${wk.date})`:'',
-        '기별사진':pr.total?pr.done+'/'+pr.total:''
+        '기별사진':pr.total?pr.done+'/'+pr.total:'',
+        '고유번호':l.id+'|'+d.id
       });
       const r2={'전압(kV)':l.kv,'선로명':LN(l),'철탑번호':NO(d.label),'전체':pr.total?pr.done+'/'+pr.total:''};
       ITEMS.forEach((it,k)=>{r2[it.label]=pr.per[k];});
@@ -4741,7 +4742,7 @@ function xlRows(){
 function xlSheet(rows){
   const ws=XLSX.utils.json_to_sheet(rows);
   const keys=rows.length?Object.keys(rows[0]):[];
-  ws['!cols']=keys.map(k=>{let w=k.length*2+2;rows.forEach(r=>{const v=String(r[k]==null?'':r[k]);let n=0;for(const ch of v)n+=ch.charCodeAt(0)>255?2:1;w=Math.max(w,n+2);});return {wch:Math.min(48,w)};});
+  ws['!cols']=keys.map(k=>{let w=k.length*2+2;rows.forEach(r=>{const v=String(r[k]==null?'':r[k]);let n=0;for(const ch of v)n+=ch.charCodeAt(0)>255?2:1;w=Math.max(w,n+2);});return {wch:Math.min(48,w),hidden:k==='고유번호'};});
   if(rows.length)ws['!autofilter']={ref:ws['!ref']};
   return ws;
 }
@@ -4772,13 +4773,31 @@ gid('xlsBtn').addEventListener('click',exportXlsx);
 
 /* ---------- v21.102: 📤 전체 기별 엑셀 올리기 ----------
    📊 엑셀로 내려받은 파일('철탑 기별' 시트)을 고쳐서 다시 올리면, 지금 앱 값과 다른 칸만 골라 바뀔 내용을 먼저 보여 줌 → [적용]
-   · 줄 찾기: 전압(kV) + 선로명 + 철탑번호 (줄 순서·정렬은 바뀌어도 됨 · 제목·선로명·철탑번호·전압은 고치지 마세요)
-   · 고칠 수 있는 칸: 철탑형 · 높이 · 현수/내장 · 각도 · 회선수 · 가공지선 · 종류 · 경간 · 위도·경도 · 항공철탑 · 항공 도장 · 녹색 도장 · 칡넝쿨 · 위험철탑
-   · 나머지 칸은 참고용 (바꿔도 무시) · 새 철탑 추가·삭제는 안 함 · '엑셀로 고치기'(📥)와는 별개 · ↩ 엑셀 되돌리기로 복구 */
+   · 줄 찾기: 숨은 '고유번호' 열 (없는 옛 엑셀은 전압+선로명+철탑번호) · 줄 순서·정렬은 바뀌어도 됨
+   · 고칠 수 있는 칸: 기록 3칸(하차→철탑 이동·경간 순시 기록·기별사진)을 뺀 모든 칸 · 칸을 비우면 지움 · 새 철탑 추가·삭제는 안 함 · '엑셀로 고치기'(📥)와는 별개 · ↩ 엑셀 되돌리기로 복구 */
 const xuIn=document.createElement('input'); xuIn.type='file'; xuIn.accept='.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 xuIn.style.cssText='position:fixed;left:-9999px;width:1px;height:1px;opacity:0'; xuIn.tabIndex=-1; document.body.append(xuIn);
 const XU_ON=v=>{const t=String(v==null?'':v).trim();return !!t&&!/^(x|×|✕|없음|-|0|no|n|아니오|false)$/i.test(t);};
 const XU_EQ=(a,b)=>{const x=String(a==null?'':a).trim(),y=String(b==null?'':b).trim();if(x===y)return true;const nx=Number(x.replace(/,/g,'')),ny=Number(y.replace(/,/g,''));return x!==''&&y!==''&&isFinite(nx)&&isFinite(ny)&&Math.abs(nx-ny)<1e-9;};
+const XU_T=s=>{s=String(s==null?'':s).trim();return !s?'없음':s.length>38?s.slice(0,38)+'…':s;};
+const xuN=(t,re)=>{const m=String(t).match(re);return m?parseFloat(m[1]):null;};
+const xuCut=t=>{const i=t.indexOf(' · ');return i<0?[t,'']:[t.slice(0,i).trim(),t.slice(i+3).trim()];};
+// 글자 칸(표시구·애자 등): 칸 내용을 그대로 읽어서 바꾸는 열
+const xuC=(c,parse)=>({c,fn:(v,l,d,up,cur)=>{const t=String(v==null?'':v).trim();const r=parse(t,l,d);if(!r)return null;if(r.bad)return r;return {from:XU_T(cur[c]),to:XU_T(t),set:r.set};}});
+// 설비 대장·애자 제작사: "회선: 항목 값, 항목 값 / 회선: …" → 이미 있는 항목의 값만 고침 (항목 이름·개수는 못 바꿈)
+function xuKV(t,rows,lab){
+  const segs=t.split(' / ');if(segs.length!==rows.length)return {bad:'줄(회선) 개수를 바꿀 수 없어요'};
+  const out=[];
+  for(let i=0;i<rows.length;i++){
+    const o=rows[i],seg=segs[i],ci=seg.indexOf(': ');if(ci<0)return {bad:'"회선: 항목 값" 모양이어야 해요'};
+    const body=seg.slice(ci+2),keys=Object.keys(o).filter(k=>k!=='회선'),pos=[];
+    for(const k of keys){const lb=lab(k)+' ';let p=body.startsWith(lb)?0:body.indexOf(', '+lb);if(p<0)return {bad:'항목 이름은 바꿀 수 없어요: '+lab(k)};if(p>0)p+=2;pos.push({k,p,lb});}
+    pos.sort((a,b)=>a.p-b.p);const nv={};
+    pos.forEach((x,j)=>{const e=j+1<pos.length?pos[j+1].p-2:body.length;const s=body.slice(x.p+x.lb.length,e).trim();nv[x.k]=(typeof o[x.k]==='number'&&s!==''&&isFinite(Number(s)))?Number(s):s;});
+    out.push(nv);
+  }
+  return {rows:out};
+}
 const XU_COLS=[
   {c:'철탑형',fn:(v,l,d)=>{const t=String(v).trim();if(!t||t==='미수정')return null;const f=stripForm(t);if(!f||f===stripForm(d.form))return null;return {from:d.form?FORM(d):'미수정',to:f+'형',set:()=>{d.form=f;}};}},
   {c:'높이(m)',fn:(v,l,d)=>{const t=String(v).trim();if(!t||t==='미수정')return null;const n=xlNum(v);if(!(n>=10&&n<=250))return {bad:'높이는 10~250m'};if(n===+d.h)return null;return {from:d.h>0?d.h+'m':'미수정',to:n+'m',set:()=>{d.h=n;}};}},
@@ -4795,40 +4814,104 @@ const XU_COLS=[
   {c:'종류',fn:(v,l,d)=>{const t=String(v).trim();const k=/철구/.test(t)?'철구':/관형/.test(t)?'관형주':/철탑/.test(t)?'철탑':null;if(!k)return t?{bad:'철탑·철구·관형주'}:null;
     const cur=d.gantry?'철구':d.pole?'관형주':'철탑';if(k===cur)return null;return {from:cur,to:k,set:()=>{if(k==='철구')d.gantry=true;else delete d.gantry;if(k==='관형주')d.pole=true;else delete d.pole;}};}},
   {c:'경간(m) 다음 철탑까지',fn:(v,l,d)=>{const t=String(v).trim();if(!t||t==='미입력')return null;const n=xlNum(v);if(!(n>=30&&n<=3000))return {bad:'경간은 30~3000m'};if(n===+d.span)return null;return {from:d.span>0?d.span+'m':'미입력',to:n+'m',set:()=>{d.span=n;d.spanSrc='manual';}};}},
+  {c:'경간 출처',fn:(v,l,d)=>{const t=String(v).trim();if(!t)return null;const s=/GPS/i.test(t)?'gps':/직접/.test(t)?'manual':null;if(!s)return {bad:'GPS 위치 또는 직접 입력'};if(!(d.span>0))return null;if(s===(d.spanSrc==='gps'?'gps':'manual'))return null;return {from:d.spanSrc==='gps'?'GPS 위치':'직접 입력',to:t,set:()=>{d.spanSrc=s;}};}},
   {c:'항공철탑',fn:(v,l,d)=>{const on=XU_ON(v),cur=!!(d.av!=null?d.av:false);if(on===cur)return null;return {from:cur?'있음':'없음',to:on?'있음':'없음',set:()=>{d.av=on;}};}},
   {c:'항공 도장',fn:(v,l,d,row)=>{const t=String(v).trim();if(!t)return null;const eco=/친환경/.test(t)?true:/주황/.test(t)?false:null;if(eco==null)return {bad:'친환경(연주황·백색) 또는 주황·백색'};if(eco===!!d.avEco)return null;return {from:d.avEco?'친환경':'주황·백색',to:eco?'친환경':'주황·백색',set:()=>{d.avEco=eco;}};}},
   {c:'녹색 도장',fn:(v,l,d)=>{const on=XU_ON(v);if(on===!!d.green)return null;return {from:d.green?'○':'없음',to:on?'○':'없음',set:()=>{d.green=on;}};}},
+  xuC('항공장애등',(t,l,d)=>{
+    if(!t)return {set:()=>{d.lamp=false;d.lampN=null;}};
+    const h=xuN(t,/고광도\s*(\d+)/),m=xuN(t,/중광도\s*(\d+)/),lo=xuN(t,/저광도\s*(\d+)/);
+    if(h==null&&m==null&&lo==null)return {bad:'예: 고광도 0 · 중광도 1 · 저광도 2'};
+    const n={high:h||0,mid:m||0,low:lo||0};return {set:()=>{d.lamp=true;d.lampN=n;}};}),
+  xuC('장애등 제조사',(t,l,d)=>{const a=t.split(/[,·\/]/).map(s=>s.trim()).filter(Boolean);const bad=a.find(x=>!LAMP_MAKERS.includes(x));if(bad)return {bad:'제조사는 '+LAMP_MAKERS.join('·')+' 중에서 (읽은 값: '+bad+')'};
+    const v=LAMP_MAKERS.filter(m=>a.includes(m));return {set:()=>{if(v.length)d.lampMk=v;else delete d.lampMk;}};}),
+  xuC('고광도 위치',(t,l,d)=>{const s=new Set(),re=/([A-D]-[A-D])\s*각?\s*(상부|중부|하부)/g;let m;while((m=re.exec(t)))s.add(m[1]+' '+m[2]);
+    if(t&&!s.size)return {bad:'예: A-B각 상부, C-D각 하부'};
+    const arr=[];HI_LV.forEach(v=>HI_FACE.forEach(f=>{if(s.has(f+' '+v))arr.push(f+' '+v);}));return {set:()=>{if(arr.length)d.hiPos=arr;else delete d.hiPos;}};}),
+  xuC('표시구',(t,l,d)=>{
+    if(!t)return {set:()=>{d.ball=false;d.ball1R=d.ball1W=d.ball2R=d.ball2W=0;d.ballN=0;}};
+    const a=t.match(/#?1\s*적\s*(\d+)\s*백\s*(\d+)/),b=t.match(/#?2\s*적\s*(\d+)\s*백\s*(\d+)/);if(!a)return {bad:'예: #1 적 2 백 2 · #2 적 1 백 1'};
+    const v=[+a[1],+a[2],b?+b[1]:0,b?+b[2]:0];return {set:()=>{d.ball=true;d.ball1R=v[0];d.ball1W=v[1];d.ball2R=v[2];d.ball2W=v[3];d.ballN=v[0]+v[1]+v[2]+v[3];}};}),
+  xuC('모바일태그',(t,l,d)=>{const a=t.split(/[,·\/\s]+/).map(s=>s.replace(/각$/,'').trim()).filter(Boolean);return {set:()=>{if(a.length)d.mtag=a;else delete d.mtag;}};}),
+  xuC('수직구명줄 각',(t,l,d)=>{const o={};const re=/(전원측|부하측)\s*([^,·\s]+?)각/g;let m;while((m=re.exec(t)))o[m[1]==='전원측'?'src':'load']=m[2];
+    if(t&&!Object.keys(o).length)return {bad:'예: 전원측 3각, 부하측 2각'};return {set:()=>{if(Object.keys(o).length)d.vleg=o;else delete d.vleg;}};}),
+  xuC('지지애자',(t,l,d)=>{const a=t.split(/[,·\/]/).map(s=>s.trim()).filter(Boolean),o={};
+    for(const x of a){const f=SUP.find(s=>s[1].replace('지지애자 ','')===x||s[1]===x);if(!f)return {bad:'지지애자 이름: '+SUP.map(s=>s[1].replace('지지애자 ','')).join(', ')+' (읽은 값: '+x+')'};o[f[0]]=true;}
+    return {set:()=>{if(Object.keys(o).length)d.sup=o;else delete d.sup;}};}),
+  ...DMP_G.map((g,gi)=>xuC(['전력선 댐퍼','GW 댐퍼','OPGW 댐퍼'][gi],(t,l,d)=>{
+    let s=0,u=0;if(t){const a=xuN(t,/전원\s*(\d+)/),b=xuN(t,/부하\s*(\d+)/);if(a==null&&b==null)return {bad:'예: 전원 2 · 부하 2'};s=a||0;u=b||0;}
+    return {set:()=>{d[g.keys[0]]=s;d[g.keys[1]]=u;d['on_'+g.k]=s+u>0;}};})),
   {c:'칡넝쿨',fn:(v,l,d)=>{const on=XU_ON(v);if(on===!!d.kudzu)return null;return {from:d.kudzu?'○':'없음',to:on?'○':'없음',set:()=>{d.kudzu=on;}};}},
-  {c:'위험철탑',fn:(v,l,d)=>{const on=XU_ON(v);if(on===!!d.danger)return null;return {from:d.danger?'○':'없음',to:on?'○':'없음',set:()=>{d.danger=on;}};}}
+  xuC('산복개소',(t,l,d)=>{if(!t)return {set:()=>{d.sanbok=false;delete d.sanbokSt;delete d.sanbokMemo;}};
+    const [a,memo]=xuCut(t.replace(/^[○ㅇ]\s*/,''));return {set:()=>{d.sanbok=true;if(a)d.sanbokSt=a;else delete d.sanbokSt;if(memo)d.sanbokMemo=memo;else delete d.sanbokMemo;}};}),
+  xuC('매설지선',(t,l,d)=>{if(!t)return {set:()=>{d.gnd=false;delete d.gndMemo;}};
+    let r=t.replace(/^[○ㅇ]\s*/,'');if(r.startsWith('· '))r=r.slice(2);else if(r==='·')r='';return {set:()=>{d.gnd=true;if(r)d.gndMemo=r;else delete d.gndMemo;}};}),
+  xuC('기초보호설비',(t,l,d)=>{if(!t)return {set:()=>{d.fpOn=false;}};
+    const [h,memo]=xuCut(t),parts=h.split(' / ').map(s=>s.trim());let fp=[],leg=[],st='';
+    fp=(parts[0]||'').split('·').map(s=>s.trim()).filter(Boolean);const badT=fp.find(x=>!FP_TYPES.includes(x));if(badT)return {bad:'종류는 '+FP_TYPES.join('·')+' 중에서 (읽은 값: '+badT+')'};
+    for(const p of parts.slice(1)){if(/^[A-D](\s*,\s*[A-D])*\s*각$/.test(p))leg=p.replace(/각/,'').split(',').map(s=>s.trim());else if(FP_ST.includes(p))st=p;else return {bad:'읽지 못한 부분: '+p};}
+    return {set:()=>{d.fpOn=true;d.fp=fp;d.fpLeg=leg;d.fpSt=st;if(memo)d.fpMemo=memo;else delete d.fpMemo;}};}),
+  xuC('저지상고',(t,l,d)=>{if(!t)return {set:()=>{d.lowClr=false;}};
+    const [h,memo]=xuCut(t),hh=xuN(h,/(-?\d+(?:\.\d+)?)\s*m/),sm=h.match(/\(기준\s*([^)]*)\)/);
+    return {set:()=>{d.lowClr=true;if(hh!=null)d.lowH=hh;else delete d.lowH;if(sm)d.lowStd=sm[1].trim();else delete d.lowStd;if(memo)d.lowMemo=memo;else delete d.lowMemo;}};}),
+  {c:'철탑 밑',fn:(v,l,d,up,cur)=>{const t=String(v).trim();if(!t){if(!d.land)return null;return {from:XU_T(cur['철탑 밑']),to:'없음',set:()=>{delete d.land;}};}
+    const f=LAND.find(x=>x.name===t);if(!f)return {bad:LAND.map(x=>x.name).join('·')+' 중에서'};if(f.k===d.land)return null;return {from:XU_T(cur['철탑 밑']),to:t,set:()=>{d.land=f.k;}};}},
+  {c:'위험철탑',fn:(v,l,d)=>{const on=XU_ON(v);if(on===!!d.danger)return null;return {from:d.danger?'○':'없음',to:on?'○':'없음',set:()=>{d.danger=on;}};}},
+  xuC('지세 고친 값',(t,l,d)=>{const o={};
+    for(const it of JS_ITEMS){const nm=it.n.replace(/ \(.*\)/,''),v=xuN(t,new RegExp(nm.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\s*(-?\\d+(?:\\.\\d+)?)'));if(v!=null)o[it.k]=v;}
+    if(t&&!Object.keys(o).length)return {bad:'예: 해발고도 120m, 부지 경사각 20°'};return {set:()=>{if(Object.keys(o).length)d.jiseV=o;else delete d.jiseV;}};}),
+  xuC('설비 대장',(t,l,d)=>{const rows=d.ledger&&d.ledger.rows;if(!rows||!rows.length)return {bad:'대장이 없는 철탑이라 못 바꿔요'};const r=xuKV(t,rows,k=>k.replace('|',' '));if(r.bad)return r;
+    return {set:()=>{r.rows.forEach((nv,i)=>Object.assign(rows[i],nv));}};}),
+  xuC('애자 제작사·연월',(t,l,d)=>{const rows=d.insul&&d.insul.rows;if(!rows||!rows.length)return {bad:'애자 기록이 없는 철탑이라 못 바꿔요'};const r=xuKV(t,rows,k=>k);if(r.bad)return r;
+    return {set:()=>{r.rows.forEach((nv,i)=>Object.assign(rows[i],nv));}};})
+];
+// 선로 전체에 걸리는 칸 (전압·선로명) — 철탑 줄마다 같은 값이 와도 한 번만 반영
+const XU_LCOLS=[
+  {c:'전압(kV)',fn:(v,l)=>{const t=String(v).trim();if(!t)return null;const n=xlNum(v);if(!(n>0&&n<=1500))return {bad:'전압은 숫자(kV)'};if(n===+l.kv)return null;return {from:l.kv+'kV',to:n+'kV',set:()=>{l.kv=n;}};}},
+  {c:'선로명',fn:(v,l)=>{const t=stripTL(String(v).trim());if(!t)return null;if(t===stripTL(l.name))return null;return {from:LN(l),to:t+' T/L',set:()=>{l.name=t;}};}}
 ];
 function xuCompute(rows){
   // 지금 앱 값으로 만든 엑셀 줄 (📊과 같은 함수) ↔ 올린 줄
   const [R1]=xlRows();
   const L=lines.slice().sort((a,b)=>(b.kv-a.kv)||String(a.name).localeCompare(String(b.name),'ko',{numeric:true}));
   const refs=[];L.forEach(l=>l.towers.forEach(d=>refs.push({l,d})));
-  const idx=new Map();   // kv|선로|철탑번호 → [{l,d,cur}]
-  refs.forEach((r,i)=>{const k=r.l.kv+'|'+lnKey(LN(r.l))+'|'+String(NO(r.d.label)).trim();(idx.get(k)||idx.set(k,[]).get(k)).push({l:r.l,d:r.d,cur:R1[i]});});
-  const used=new Map(), per=new Map(), miss=[], bad=[];let n=0;
+  const idx=new Map(), byId=new Map();   // 줄 찾기: ① 고유번호 ② (옛 엑셀) 전압|선로|철탑번호
+  refs.forEach((r,i)=>{const o={l:r.l,d:r.d,cur:R1[i]};byId.set(r.l.id+'|'+r.d.id,o);
+    const k=r.l.kv+'|'+lnKey(LN(r.l))+'|'+String(NO(r.d.label)).trim();(idx.get(k)||idx.set(k,[]).get(k)).push(o);});
+  const used=new Map(), usedId=new Set(), seenL=new Set(), per=new Map(), miss=[], bad=[];let n=0;
   rows.forEach((up,ri)=>{
     const kv=xlNum(up['전압(kV)']), nm=String(up['선로명']==null?'':up['선로명']), no=String(up['철탑번호']==null?'':up['철탑번호']).trim();
-    if(!nm||!no)return; n++;
-    const k=kv+'|'+lnKey(nm)+'|'+no, arr=idx.get(k), u=used.get(k)||0;used.set(k,u+1);
-    const tgt=arr&&arr[u];
-    if(!tgt){miss.push(`${isFinite(kv)?kv+'kV ':''}${nm} ${no}`);return;}
-    const ch=[],set=[];
-    XU_COLS.forEach(col=>{if(!(col.c in up))return;
+    const uid=String(up['고유번호']==null?'':up['고유번호']).trim();
+    if(!uid&&(!nm||!no))return; n++;
+    let tgt=null;
+    if(uid){tgt=byId.get(uid)||null;if(!tgt){miss.push(`${nm} ${no} (삭제됐거나 다른 앱의 파일)`);return;}
+      if(usedId.has(uid)){bad.push(`${nm} ${no}: 같은 철탑 줄이 두 번 있어요 (뒤의 줄은 무시)`);return;}usedId.add(uid);}
+    else{const k=kv+'|'+lnKey(nm)+'|'+no, arr=idx.get(k), u=used.get(k)||0;used.set(k,u+1);tgt=arr&&arr[u];
+      if(!tgt){miss.push(`${isFinite(kv)?kv+'kV ':''}${nm} ${no}`);return;}}
+    const ch=[],set=[],nowNo=String(NO(tgt.d.label)).trim();
+    const run=(col,line)=>{if(!(col.c in up))return;
       const cell=up[col.c];if(XU_EQ(cell,tgt.cur[col.c]))return;
-      const r=col.fn(cell,tgt.l,tgt.d,up);if(!r)return;
-      if(r.bad){bad.push(`${LN(tgt.l)} ${no} · ${col.c}: ${r.bad}`);return;}
-      ch.push(`${col.c} ${r.from} → ${r.to}`);set.push(r.set);});
-    // 위도·경도는 짝으로
+      const r=col.fn(cell,tgt.l,tgt.d,up,tgt.cur);if(!r)return;
+      if(r.bad){bad.push(`${LN(tgt.l)} ${nowNo} · ${col.c}: ${r.bad}`);return;}
+      if(line){const k=tgt.l.id+'|'+col.c+'|'+r.to;if(seenL.has(k))return;seenL.add(k);}
+      ch.push(`${col.c} ${r.from} → ${r.to}${line?' (선로 전체)':''}`);set.push(r.set);};
+    if(uid){   // 고유번호가 있으면 전압·선로명·철탑번호도 고칠 수 있음
+      XU_LCOLS.forEach(c=>run(c,true));
+      if('철탑번호' in up&&!XU_EQ(up['철탑번호'],tgt.cur['철탑번호'])){
+        let t=String(up['철탑번호']).trim();if(!isCT(t))t=t.replace(/^no\.?\s*/i,'').trim();
+        if(!t)bad.push(`${LN(tgt.l)} ${nowNo} · 철탑번호: 비울 수 없어요`);
+        else if(t!==String(tgt.d.label)){ch.push(`철탑번호 ${nowNo} → ${isCT(t)?t:'No.'+t}`);set.push(()=>{tgt.d.label=t;});}}
+    }
+    XU_COLS.forEach(col=>run(col,false));
+    // 위도·경도는 짝으로 (둘 다 비우면 위치 지움)
     if(('위도' in up)&&('경도' in up)&&(!XU_EQ(up['위도'],tgt.cur['위도'])||!XU_EQ(up['경도'],tgt.cur['경도']))){
-      const la=xlNum(up['위도']),lo=xlNum(up['경도']);
-      if(String(up['위도']).trim()===''&&String(up['경도']).trim()===''){}
+      const a=String(up['위도']).trim(),b=String(up['경도']).trim(),la=xlNum(up['위도']),lo=xlNum(up['경도']);
+      const was=tgt.d.gps?tgt.d.gps[0].toFixed(5)+','+tgt.d.gps[1].toFixed(5):'없음';
+      if(a===''&&b===''){if(tgt.d.gps){ch.push(`위치 ${was} → 없음`);set.push(()=>{tgt.d.gps=null;});}}
       else if(la>30&&la<40&&lo>124&&lo<132){const g=[+la.toFixed(6),+lo.toFixed(6)];
-        ch.push(`위치 ${tgt.d.gps?tgt.d.gps[0].toFixed(5)+','+tgt.d.gps[1].toFixed(5):'없음'} → ${g[0].toFixed(5)},${g[1].toFixed(5)}`);set.push(()=>{tgt.d.gps=g;tgt.d.gpsN=0;tgt.d.gpsSrc='input';});}
-      else bad.push(`${LN(tgt.l)} ${no} · 위도·경도: 한국 범위(위도 30~40, 경도 124~132)가 아니에요`);}
-    if(ch.length){const e=per.get(tgt.l)||per.set(tgt.l,[]).get(tgt.l);e.push({d:tgt.d,no,ch,set});}
+        ch.push(`위치 ${was} → ${g[0].toFixed(5)},${g[1].toFixed(5)}`);set.push(()=>{tgt.d.gps=g;tgt.d.gpsN=0;tgt.d.gpsSrc='input';});}
+      else bad.push(`${LN(tgt.l)} ${nowNo} · 위도·경도: 한국 범위(위도 30~40, 경도 124~132)가 아니에요`);}
+    if(ch.length){const e=per.get(tgt.l)||per.set(tgt.l,[]).get(tgt.l);e.push({d:tgt.d,no:nowNo,ch,set});}
   });
   return {n,per,miss,bad};
 }
@@ -4845,7 +4928,7 @@ xuIn.addEventListener('change',async()=>{
   seqModal((bx,close)=>{
     bx.append(el('p',null,'📤 전체 기별 엑셀 올리기'));
     bx.append(el('p','note',`시트 "${sn}" ${R.n}줄을 읽었어요 · 바뀌는 철탑 ${total}기 (${nch}곳)${R.miss.length?` · 못 찾은 줄 ${R.miss.length}`:''}${R.bad.length?` · 읽지 못한 값 ${R.bad.length}`:''}`));
-    bx.append(el('p','note','고칠 수 있는 칸: 철탑형 · 높이 · 현수/내장 · 각도 · 회선수 · 가공지선 · 종류 · 경간 · 위도·경도 · 항공철탑 · 항공 도장 · 녹색 도장 · 칡넝쿨 · 위험철탑 — 나머지 칸은 참고용이라 바꿔도 무시해요. 전압·선로명·철탑번호는 줄을 찾는 열쇠라 고치면 못 찾아요.'));
+    bx.append(el('p','note','한 칸이라도 고치면 인식해요 (전압·선로명·철탑번호 포함, 숨은 “고유번호” 열이 줄을 찾아줘요 · 지우지 마세요). 하차→철탑 이동 · 경간 순시 기록 · 기별사진은 기록이라 바꿔도 무시해요. 칸을 비우면 그 정보를 지워요.'));
     const pick=new Set([...R.per.keys()]);let okB=null;
     const okUpd=()=>{if(!okB)return;const n=[...R.per.entries()].filter(([l])=>pick.has(l)).reduce((a,[,x])=>a+x.length,0);okB.textContent=n?`체크한 선로 ${pick.size}개 · 철탑 ${n}기 적용`:'적용할 선로를 체크하세요';okB.disabled=!n;};
     const ol=el('div','sq-list');ol.style.cssText='max-height:38vh;overflow:auto';
