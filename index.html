@@ -391,7 +391,7 @@ body.split .ledger{left:auto;width:var(--pw);border-left:2px solid var(--accent)
   </header>
 
   <aside class="card panel" id="card" hidden aria-live="polite"></aside>
-  <div id="mapOv" hidden><div class="mbar"><button class="btn" id="mapClose" type="button">◀ 3D로</button><b id="mapTitle" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">순시 지도</b><button class="btn" id="mapGo" type="button" style="background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700">🥾 순시 시작</button><button class="btn" id="mapPos" type="button">📌 위치</button><button class="btn" id="mapMe" type="button">📍</button><button class="btn" id="mapGpx" type="button" title="GPX 경로 불러오기·관리">📥 GPX</button><button class="btn" id="mapSetBtn" type="button" aria-label="지도 설정">⚙</button></div>
+  <div id="mapOv" hidden><div class="mbar"><button class="btn" id="mapClose" type="button">◀ 3D로</button><b id="mapTitle" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">순시 지도</b><select id="mapSel" class="btn" hidden title="선로를 고르면 그 선로의 경로만 보여요" style="max-width:46vw;min-width:0"></select><button class="btn" id="mapGo" type="button" style="background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700">🥾 순시 시작</button><button class="btn" id="mapPos" type="button">📌 위치</button><button class="btn" id="mapMe" type="button">📍</button><button class="btn" id="mapGpx" type="button" title="GPX 경로 불러오기·관리">📥 GPX</button><button class="btn" id="mapSetBtn" type="button" aria-label="지도 설정">⚙</button></div>
   <div id="gpxPanel" hidden style="padding:10px;border-bottom:1px solid var(--line);display:grid;gap:8px;background:var(--surface);max-height:45vh;overflow:auto"></div>
   <input type="file" id="gpxFile" accept=".gpx,application/gpx+xml,text/xml,application/xml" multiple hidden>
   <div id="mapSet" hidden style="padding:10px;border-bottom:1px solid var(--line);display:grid;gap:8px;background:var(--surface)"></div>
@@ -2942,7 +2942,8 @@ async function openMap(){
   mapNote();
   setTimeout(()=>MP&&MP.resize(),50);
   if(posMode){posDraw();return;}
-  if(ALL){mapAll();return;}   // v21.88: 🌐 전체 선로 화면에서 누르면 모든 선로를 한 지도에
+  if(ALL){mapSel=null;mapAll();return;}   // v21.88: 🌐 전체 선로 화면에서 누르면 모든 선로를 한 지도에 (v21.103: 선택칸에서 선로를 고르면 그 선로만)
+  mapSelDraw();
   MP.clear(mapLayer); mapLayer=MP.group();
   const all=[];
   l.towers.forEach((d,i)=>{
@@ -2956,11 +2957,11 @@ async function openMap(){
       all.push(d.gps);}
   });
   // 위치가 있는 철탑끼리 선로를 이어서 표시
-  {const gp=l.towers.filter(d=>d.gps).map(d=>d.gps);if(gp.length>1)MP.line(mapLayer,gp,{color:'#f5b301',weight:2,opacity:.7,dash:true});}
+  {const gp=l.towers.filter(d=>d.gps).map(d=>d.gps);if(gp.length>1)MP.line(mapLayer,gp,{color:lineCol(l),weight:3,opacity:.85,dash:true});}
   (l.patrols||[]).forEach(r=>{if(r.trk&&r.trk.length>1){
-    if(r.gpx){const c=r.color||'#7e57c2',nm=esc(r.name||'GPX 경로'),km=kmT(r.m||0);
+    if(r.gpx){const c=lineCol(l),nm=esc(r.name||'GPX 경로'),km=kmT(r.m||0);
       MP.line(mapLayer,r.trk,{color:c,weight:4,opacity:.9},'<b>'+nm+'</b><br>'+km+(r.date?' · '+esc(r.date):''));
-      MP.label(mapLayer,r.trk[Math.floor(r.trk.length/2)],'<div class="tlab" style="background:'+c+'">'+nm+'</div>',{pop:'<b>'+nm+'</b><br>'+km+'<br><button data-gpxdel="'+esc(r.id)+'">🗑 경로 삭제</button>'});}
+      MP.label(mapLayer,r.trk[Math.floor(r.trk.length/2)],'<div class="tlab" style="background:'+c+';color:#111;border-color:#fff">'+nm+'</div>',{pop:'<b>'+nm+'</b><br>'+km+'<br><button data-gpxdel="'+esc(r.id)+'">🗑 경로 삭제</button>'});}
     else MP.line(mapLayer,r.trk,{color:'#7e57c2',weight:3,opacity:.8,dash:true},'순시 기록 '+esc(r.date)+'<br>'+kmT((r.walk||0)+(r.car||0)));
     r.trk.forEach(p=>all.push(p));}});
   mapLive();
@@ -2970,15 +2971,33 @@ async function openMap(){
   else{MP.view([35.33,129.03],11);document.getElementById('mapTitle').textContent+=' · 아직 기록 없음';}
 }
 
+// v21.103: 선로 색 — 선로마다 다른 색 한 가지 (선·철탑 점·GPX 경로·경로 목록이 모두 같은 색). 선로 순서 기준이라 선로 하나만 골라 봐도 색이 안 바뀜
+const mapHx=(h,s,v)=>{const f=n=>{const k=(n+h/60)%6;return Math.round(255*(v-v*s*Math.max(0,Math.min(k,4-k,1))));};return '#'+[f(5),f(3),f(1)].map(x=>x.toString(16).padStart(2,'0')).join('');};
+const lineCol=l=>mapHx((Math.max(0,lines.indexOf(l))*137.508)%360,.85,.95);
+const gpxThin=(a,n)=>{if(a.length<=n)return a;const st=Math.ceil(a.length/n),o=[];for(let i=0;i<a.length;i+=st)o.push(a[i]);if(o[o.length-1]!==a[a.length-1])o.push(a[a.length-1]);return o;};   // 전체 보기에서만 점 수를 줄여 빠르게
+let mapSel=null;   // 🌐 전체 선로 지도에서 고른 선로 id (없으면 전체)
+function mapSelDraw(){
+  const sel=document.getElementById('mapSel');if(!sel)return;
+  if(!ALL){sel.hidden=true;return;}
+  const cand=lines.filter(l=>l.towers.some(d=>d.gps&&d.gps.length===2)||(l.patrols||[]).some(r=>r.gpx&&r.trk&&r.trk.length>1))
+    .sort((a,b)=>(b.kv-a.kv)||String(a.name).localeCompare(String(b.name),'ko',{numeric:true}));
+  sel.innerHTML='<option value="">🌐 전체 선로 ('+cand.length+')</option>'+cand.map(l=>'<option value="'+esc(l.id)+'">● '+esc(l.kv+'kV '+LN(l))+'</option>').join('');
+  sel.value=mapSel&&cand.some(l=>l.id===mapSel)?mapSel:'';if(sel.value==='')mapSel=null;
+  sel.hidden=false;
+  sel.onchange=()=>{mapSel=sel.value||null;mapAll();};
+}
 // v21.88: 전체 선로 지도 — 선로마다 다른 색 선 + 철탑 점 + 선로 이름표 (345kV는 굵게)
+// v21.103: 선로를 고르면 그 선로(선·철탑·GPX 경로)만 그림 · 안 고르면 전체(GPX 경로는 점을 줄여 빠르게)
 function mapAll(){
-  const hx=(h,s,v)=>{const f=n=>{const k=(n+h/60)%6;return Math.round(255*(v-v*s*Math.max(0,Math.min(k,4-k,1))));};return '#'+[f(5),f(3),f(1)].map(x=>x.toString(16).padStart(2,'0')).join('');};
-  const LS=lines.filter(l=>l.towers.some(d=>d.gps&&d.gps.length===2));
-  const ttl=document.getElementById('mapTitle'); ttl.textContent='순시 지도 · 🌐 전체 선로 '+LS.length+'개'+(LS.length<lines.length?' (위치 없는 '+(lines.length-LS.length)+'개 제외)':'');
+  const LS0=lines.filter(l=>l.towers.some(d=>d.gps&&d.gps.length===2)), pickL=mapSel?lines.find(l=>l.id===mapSel):null;
+  if(mapSel&&!pickL)mapSel=null;
+  const LS=pickL?[pickL].filter(l=>l.towers.some(d=>d.gps&&d.gps.length===2)):LS0;
+  const ttl=document.getElementById('mapTitle'); ttl.textContent=pickL?'순시 지도 · '+pickL.kv+'kV '+LN(pickL):'순시 지도 · 🌐 전체 선로 '+LS.length+'개'+(LS.length<lines.length?' (위치 없는 '+(lines.length-LS.length)+'개 제외)':'');
+  mapSelDraw();
   MP.clear(mapLayer); mapLayer=MP.group();
   const pts=[];
   LS.forEach((l,k)=>{
-    const c=hx((k*137.508)%360,.85,.95), gp=l.towers.filter(d=>d.gps&&d.gps.length===2), big=+l.kv>=345;
+    const c=lineCol(l), gp=l.towers.filter(d=>d.gps&&d.gps.length===2), big=+l.kv>=345;
     const pop=`<div class="tpop"><b>${esc(l.kv+'kV '+LN(l))}</b><br>철탑 ${l.towers.filter(d=>!d.gantry).length}기 · 위치 찍힌 ${gp.length}기</div>`;
     if(gp.length>1)MP.line(mapLayer,gp.map(d=>d.gps),{color:c,weight:big?5:3,opacity:.95},pop);
     gp.forEach(d=>{MP.dot(mapLayer,d.gps,{r:big?4:3,w:1,fill:c},`<div class="tpop"><b>${esc(LN(l))}</b> ${NO(esc(d.label))}${d.gantry?' 🏭':''}</div>`);pts.push(d.gps);});
@@ -2986,9 +3005,9 @@ function mapAll(){
     MP.label(mapLayer,mid,`<div class="tlab" style="background:${c};color:#111;border-color:#fff">${esc(LN(l))}</div>`,{pop});
   });
   // v21.95: 불러온 GPX 경로도 전체 지도에 같이 표시 (모든 선로)
-  lines.forEach(l=>(l.patrols||[]).forEach(r=>{if(r.gpx&&r.trk&&r.trk.length>1){const c=r.color||'#7e57c2',nm=esc(r.name||'GPX 경로');
-    MP.line(mapLayer,r.trk,{color:c,weight:4,opacity:.9},'<b>'+nm+'</b><br>'+esc(LN(l))+' · '+kmT(r.m||0)+(r.date?' · '+esc(r.date):''));
-    MP.label(mapLayer,r.trk[Math.floor(r.trk.length/2)],'<div class="tlab" style="background:'+c+'">'+nm+'</div>',{pop:'<b>'+nm+'</b><br>'+esc(LN(l))+'<br>'+kmT(r.m||0)+'<br><button data-gpxdel="'+esc(r.id)+'">🗑 경로 삭제</button>'});
+  (pickL?[pickL]:lines).forEach(l=>(l.patrols||[]).forEach(r=>{if(r.gpx&&r.trk&&r.trk.length>1){const c=lineCol(l),nm=esc(r.name||'GPX 경로'),tk=pickL?r.trk:gpxThin(r.trk,300);
+    MP.line(mapLayer,tk,{color:c,weight:4,opacity:.9},'<b>'+nm+'</b><br>'+esc(LN(l))+' · '+kmT(r.m||0)+(r.date?' · '+esc(r.date):''));
+    MP.label(mapLayer,r.trk[Math.floor(r.trk.length/2)],'<div class="tlab" style="background:'+c+';color:#111;border-color:#fff">'+nm+'</div>',{pop:'<b>'+nm+'</b><br>'+esc(LN(l))+'<br>'+kmT(r.m||0)+'<br><button data-gpxdel="'+esc(r.id)+'">🗑 경로 삭제</button>'});
     r.trk.forEach(pt=>pts.push(pt));}}));
   mapLive();
   if(pts.length)MP.fit(pts,14);else{MP.view([35.33,129.03],11);ttl.textContent+=' · 위치 찍힌 철탑 없음';}
@@ -3118,7 +3137,7 @@ function gpxPanelDraw(){
   const list=(l.patrols||[]).filter(r=>r.gpx);
   const pick=ALL?'<div style="display:flex;gap:6px;align-items:center"><span class="note" style="margin:0;font-size:12.5px">저장할 선로</span><select id="gpxLine" style="flex:1;min-width:0">'+lines.slice().sort((a,b)=>String(LN(a)).localeCompare(String(LN(b)),'ko',{numeric:true})).map(x=>'<option value="'+esc(x.id)+'"'+(x.id===l.id?' selected':'')+'>'+esc(x.kv+'kV '+LN(x))+'</option>').join('')+'</select></div>':'';   // v21.95
   box.innerHTML=pick+'<div style="display:flex;gap:6px;align-items:center"><button class="primary" type="button" id="gpxAdd">📥 GPX 파일 불러오기</button><span class="note" style="margin:0;font-size:12.5px;flex:1">'+esc(LN(l))+' 선로에 저장돼요 · 지도에만 표시</span><button class="ghost" type="button" id="gpxClose">닫기</button></div>'
-   +(list.length?list.map(r=>'<div style="display:flex;gap:6px;align-items:center"><span style="width:12px;height:12px;border-radius:50%;background:'+(r.color||'#7e57c2')+';flex:none"></span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><b>'+esc(r.name||'GPX 경로')+'</b> <span style="color:#777;font-size:12px">'+kmT(r.m||0)+'</span></span><button class="btn" type="button" data-gpxren="'+esc(r.id)+'">✎ 이름</button><button class="btn" type="button" data-gpxdel="'+esc(r.id)+'">🗑</button></div>').join(''):'<div class="note" style="margin:0">불러온 GPX 경로가 없어요.</div>');
+   +(list.length?list.map(r=>'<div style="display:flex;gap:6px;align-items:center"><span style="width:12px;height:12px;border-radius:50%;background:'+lineCol(l)+';flex:none"></span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><b>'+esc(r.name||'GPX 경로')+'</b> <span style="color:#777;font-size:12px">'+kmT(r.m||0)+'</span></span><button class="btn" type="button" data-gpxren="'+esc(r.id)+'">✎ 이름</button><button class="btn" type="button" data-gpxdel="'+esc(r.id)+'">🗑</button></div>').join(''):'<div class="note" style="margin:0">불러온 GPX 경로가 없어요.</div>');
   box.querySelector('#gpxAdd').onclick=()=>document.getElementById('gpxFile').click();
   {const gl=box.querySelector('#gpxLine');if(gl)gl.onchange=()=>{curId=gl.value;gpxPanelDraw();};}
   box.querySelector('#gpxClose').onclick=()=>{box.hidden=true;};
@@ -4410,29 +4429,6 @@ function labelJoints(){
   };
   withRef.forEach(({l,d,refs})=>refs.forEach(ref=>{const f=resolve(ref,l,d);diag.push({l,d,ref,f});
     if(f.d&&f.d!==d){put(d,f.l,f.d);put(f.d,l,d);edges.add(d.id+'>'+f.d.id);}}));
-  // v21.103: 현대 24.99호·효문-방어진 4호·동울산-효문 40호는 현장에서 같은 실물 철탑.
-  // 세 선로의 데이터 표기 방식이 달라도 전체 기수 집계/3D에서는 한 기로 묶는다.
-  const specialTowerRef=(lineHint,no)=>{
-    const candidates=lines.filter(x=>sameLine(lineHint,x.name));
-    const hits=[];
-    candidates.forEach(x=>x.towers.forEach(d=>{
-      const raw=NFC(String(d.label==null?'':d.label)).trim();
-      const nums=raw.match(/(?:^|\D)(\d+(?:\.\d+)?)(?=\s*(?:호|번)?(?:\D|$))/g)||[];
-      const found=nums.some(v=>v.replace(/\D/g,'')===String(no).replace(/\D/g,''));
-      if(found)hits.push({l:x,d});
-    }));
-    return hits.length===1?hits[0]:null;
-  };
-  const special=[
-    specialTowerRef('현대','24.99'),
-    specialTowerRef('효문-방어진','4'),
-    specialTowerRef('동울산-효문','40')
-  ];
-  if(special.every(Boolean)&&new Set(special.map(x=>x.l.id)).size===3){
-    for(let i=1;i<special.length;i++){
-      const a=special[0],b=special[i];put(a.d,b.l,b.d);put(b.d,a.l,a.d);
-    }
-  }
   diag.forEach(x=>{x.mutual=!!(x.f.d&&edges.has(x.f.d.id+'>'+x.d.id));});
   LJ={m,diag,v:LJ_v};LJ_for=lines;return LJ;
 }
