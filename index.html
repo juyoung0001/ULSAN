@@ -4410,6 +4410,29 @@ function labelJoints(){
   };
   withRef.forEach(({l,d,refs})=>refs.forEach(ref=>{const f=resolve(ref,l,d);diag.push({l,d,ref,f});
     if(f.d&&f.d!==d){put(d,f.l,f.d);put(f.d,l,d);edges.add(d.id+'>'+f.d.id);}}));
+  // v21.103: 현대 24.99호·효문-방어진 4호·동울산-효문 40호는 현장에서 같은 실물 철탑.
+  // 세 선로의 데이터 표기 방식이 달라도 전체 기수 집계/3D에서는 한 기로 묶는다.
+  const specialTowerRef=(lineHint,no)=>{
+    const candidates=lines.filter(x=>sameLine(lineHint,x.name));
+    const hits=[];
+    candidates.forEach(x=>x.towers.forEach(d=>{
+      const raw=NFC(String(d.label==null?'':d.label)).trim();
+      const nums=raw.match(/(?:^|\D)(\d+(?:\.\d+)?)(?=\s*(?:호|번)?(?:\D|$))/g)||[];
+      const found=nums.some(v=>v.replace(/\D/g,'')===String(no).replace(/\D/g,''));
+      if(found)hits.push({l:x,d});
+    }));
+    return hits.length===1?hits[0]:null;
+  };
+  const special=[
+    specialTowerRef('현대','24.99'),
+    specialTowerRef('효문-방어진','4'),
+    specialTowerRef('동울산-효문','40')
+  ];
+  if(special.every(Boolean)&&new Set(special.map(x=>x.l.id)).size===3){
+    for(let i=1;i<special.length;i++){
+      const a=special[0],b=special[i];put(a.d,b.l,b.d);put(b.d,a.l,a.d);
+    }
+  }
   diag.forEach(x=>{x.mutual=!!(x.f.d&&edges.has(x.f.d.id+'>'+x.d.id));});
   LJ={m,diag,v:LJ_v};LJ_for=lines;return LJ;
 }
